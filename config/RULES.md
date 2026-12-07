@@ -54,6 +54,12 @@ exhaustively what the bundle uses, and `okflint` holds it to that commitment
 Always active. Hardcoded. Corresponds word-for-word to the OKF v0.2 conformance
 clause (§11) and to the structural constraints of reserved files (§8, §9, §11).
 
+**Which files are checked.** Every `.md` file under a root, minus
+`exclude_patterns`. On a base declaring `"0.3"`, files and directories whose
+names start with `.` (`.github/`, `.draft.md`) are not part of the bundle
+(OKF v0.3 §3.2 rule 4) and are skipped by every rule — also when passed to
+`okflint validate` by name — and by `okflint audit` and `okflint index`.
+
 ### `F001` — Frontmatter absent or unparsable
 
 **Severity**: error (OKF ≤ 0.2; on 0.3, see below) · **Source**: OKF §11.1

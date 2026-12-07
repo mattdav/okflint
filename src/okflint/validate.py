@@ -31,6 +31,7 @@ from okflint.scanner import (
     extract_markdown_links,
     extract_wikilinks,
     has_frontmatter_block,
+    is_dot_path,
     parse_frontmatter,
     read_markdown,
 )
@@ -1642,6 +1643,9 @@ def run_validate(
     )
 
     all_diagnostics: list[Diagnostic] = []
+    # OKF v0.3 §3.2 rule 4: files and directories whose names start with `.`
+    # are not part of the bundle — including when named explicitly.
+    skip_dot_paths = okf_at_least(manifest.resolved_okf_version, "0.3")
 
     for target in targets:
         if target.is_dir():
@@ -1667,6 +1671,12 @@ def run_validate(
             md_files = [target]
 
         for md_file in md_files:
+            if skip_dot_paths:
+                file_root = next(
+                    (r for r in _root_paths if md_file.is_relative_to(r)), None
+                )
+                if file_root is not None and is_dot_path(md_file, file_root):
+                    continue  # OKF v0.3 §3.2: not part of the bundle
             all_diagnostics.extend(validate_file(md_file, manifest, _base_index))
 
     # Reserved hygiene (global check on roots)

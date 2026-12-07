@@ -10,6 +10,7 @@ from okflint.scanner import (
     extract_headers,
     extract_markdown_links,
     extract_wikilinks,
+    is_dot_path,
     parse_frontmatter,
 )
 
@@ -466,3 +467,26 @@ class TestExtractHeaders:
         headers = extract_headers(blanked)
         assert len(headers) == 1
         assert headers[0].text == "RealHeader"
+
+
+# ---------------------------------------------------------------------------
+# is_dot_path
+# ---------------------------------------------------------------------------
+
+
+class TestIsDotPath:
+    def test_file_in_dot_directory(self, tmp_path: Path) -> None:
+        assert is_dot_path(tmp_path / ".github" / "x.md", tmp_path)
+
+    def test_dot_file(self, tmp_path: Path) -> None:
+        assert is_dot_path(tmp_path / "sub" / ".draft.md", tmp_path)
+
+    def test_regular_file(self, tmp_path: Path) -> None:
+        assert not is_dot_path(tmp_path / "sub" / "x.md", tmp_path)
+
+    def test_root_under_dot_directory_does_not_count(self, tmp_path: Path) -> None:
+        root = tmp_path / ".config" / "kb"
+        assert not is_dot_path(root / "x.md", root)
+
+    def test_path_outside_root(self, tmp_path: Path) -> None:
+        assert not is_dot_path(tmp_path / ".x.md", tmp_path / "kb")

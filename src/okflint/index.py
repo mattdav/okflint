@@ -11,8 +11,13 @@ from pathlib import Path
 
 from beartype import beartype
 
-from okflint.manifest import Manifest
-from okflint.scanner import _is_excluded, parse_frontmatter, read_markdown
+from okflint.manifest import Manifest, okf_at_least
+from okflint.scanner import (
+    _is_excluded,
+    is_dot_path,
+    parse_frontmatter,
+    read_markdown,
+)
 
 
 @dataclass
@@ -68,6 +73,10 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
     contains at least one (non-excluded) ``.md`` file, directly or in a
     sub-directory. Performs no write.
 
+    From OKF v0.3 on, files and directories whose names start with ``.``
+    are not part of the bundle (§3.2) and are neither listed nor given an
+    index.
+
     Args:
         manifest: Loaded and validated OKF manifest.
 
@@ -78,6 +87,7 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
     index_name = manifest.base.reserved_files.get("index", "index.md")
     log_name = manifest.base.reserved_files.get("log", "log.md")
     reserved = {index_name, log_name}
+    skip_dot_paths = okf_at_least(manifest.resolved_okf_version, "0.3")
 
     result: dict[Path, str] = {}
 
@@ -88,6 +98,8 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
         dirs: set[Path] = {root}
         for md_file in root.rglob("*.md"):
             if patterns and _is_excluded(md_file, root, patterns):
+                continue
+            if skip_dot_paths and is_dot_path(md_file, root):
                 continue
             current = md_file.parent
             while True:
@@ -108,6 +120,8 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
                 if child.suffix != ".md" or child.name in reserved:
                     continue
                 if patterns and _is_excluded(child, root, patterns):
+                    continue
+                if skip_dot_paths and is_dot_path(child, root):
                     continue
                 content = read_markdown(child, errors="replace")
                 fm, _ = parse_frontmatter(content)

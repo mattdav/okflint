@@ -329,7 +329,8 @@ possible.
 sub-directories that have their own index. No frontmatter is emitted, except
 that a root-level `index.md` may carry `okf_version` (on OKF v0.3, any bundle
 metadata such as `title`, `description`, `license`) if you add it by hand
-(R001).
+(R001). On OKF v0.3, files and directories whose names start with `.` are not
+part of the bundle and are skipped.
 
 By default `index` runs in **dry-run mode**: it prints a unified diff for
 each `index.md` that would change (or "index.md up to date" if none) and

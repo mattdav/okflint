@@ -2298,3 +2298,40 @@ class TestUntypedMarkdownOkfV03:
         diags, code = run_validate(manifest_path, [root])
         assert code == 0
         assert _codes(diags) == ["F001"]
+
+
+class TestDotPathsOkfV03:
+    def _bundle(self, tmp_path: Path, version: str) -> tuple[Path, Path]:
+        manifest_path = _versioned_manifest(tmp_path, version)
+        root = tmp_path / "root"
+        (root / ".github").mkdir()
+        (root / ".github" / "PULL_REQUEST_TEMPLATE.md").write_text(
+            "# Template\n", encoding="utf-8"
+        )
+        (root / ".draft.md").write_text("no frontmatter\n", encoding="utf-8")
+        (root / "concept.md").write_text(
+            "---\ntype: Reference\n---\n", encoding="utf-8"
+        )
+        return manifest_path, root
+
+    def test_dot_paths_skipped_on_03(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.3")
+        diags, code = run_validate(manifest_path, [root])
+        assert not diags
+        assert code == 0
+
+    def test_explicit_dot_path_target_skipped_on_03(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.3")
+        target = root / ".github" / "PULL_REQUEST_TEMPLATE.md"
+        diags, code = run_validate(manifest_path, [target])
+        assert not diags
+        assert code == 0
+
+    def test_dot_paths_still_checked_on_02(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.2")
+        diags, code = run_validate(manifest_path, [root])
+        assert sorted(d.file for d in diags) == [
+            ".draft.md",
+            ".github/PULL_REQUEST_TEMPLATE.md",
+        ]
+        assert code == 1

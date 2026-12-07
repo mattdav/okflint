@@ -339,3 +339,47 @@ class TestCmdIndex:
 
         assert _cmd_index(args) == 0
         assert "Warning:" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# Dot-paths skipped on OKF 0.3 (§3.2)
+# ---------------------------------------------------------------------------
+
+
+def _versioned_manifest(tmp_path: Path, version: str) -> tuple[Path, Path]:
+    root = tmp_path / "root"
+    root.mkdir(exist_ok=True)
+    manifest_path = tmp_path / "m.yaml"
+    manifest_path.write_text(
+        f"okf_version: '{version}'\n"
+        "base:\n"
+        "  roots:\n"
+        f"    - path: '{root.as_posix()}'\n"
+        "  reserved_files:\n"
+        "    index: index.md\n"
+        "    log: log.md\n",
+        encoding="utf-8",
+    )
+    return manifest_path, root
+
+
+class TestIndexDotPaths:
+    def _bundle(self, tmp_path: Path, version: str) -> tuple[Path, Path]:
+        manifest_path, root = _versioned_manifest(tmp_path, version)
+        (root / ".github").mkdir()
+        (root / ".github" / "x.md").write_text("# x\n", encoding="utf-8")
+        (root / ".hidden.md").write_text("---\ntype: X\n---\n", encoding="utf-8")
+        (root / "a.md").write_text("---\ntype: X\n---\n", encoding="utf-8")
+        return manifest_path, root
+
+    def test_dot_paths_not_indexed_on_03(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.3")
+        indexes = generate_indexes(load_manifest(manifest_path))
+        assert set(indexes) == {root / "index.md"}
+        assert indexes[root / "index.md"] == "- [a](a.md)\n"
+
+    def test_dot_paths_indexed_on_02(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.2")
+        indexes = generate_indexes(load_manifest(manifest_path))
+        assert root / ".github" / "index.md" in indexes
+        assert ".hidden.md" in indexes[root / "index.md"]
