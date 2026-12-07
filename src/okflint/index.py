@@ -11,8 +11,14 @@ from pathlib import Path
 
 from beartype import beartype
 
-from okflint.manifest import Manifest
-from okflint.scanner import _is_excluded, parse_frontmatter, read_markdown
+from okflint.manifest import Manifest, okf_at_least
+from okflint.scanner import (
+    _is_excluded,
+    frontmatter_block,
+    is_dot_path,
+    parse_frontmatter,
+    read_markdown,
+)
 
 
 @dataclass
@@ -68,6 +74,13 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
     contains at least one (non-excluded) ``.md`` file, directly or in a
     sub-directory. Performs no write.
 
+    The frontmatter of an existing ``index.md`` at a root (bundle metadata,
+    OKF v0.3 §8.1, or `okf_version`) is kept byte for byte at the top of the
+    regenerated file: producers that regenerate it MUST keep it. A
+    sub-directory index gets no frontmatter. From OKF v0.3 on, files and
+    directories whose names start with ``.`` are not part of the bundle
+    (§3.2) and are neither listed nor given an index.
+
     Args:
         manifest: Loaded and validated OKF manifest.
 
@@ -78,6 +91,7 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
     index_name = manifest.base.reserved_files.get("index", "index.md")
     log_name = manifest.base.reserved_files.get("log", "log.md")
     reserved = {index_name, log_name}
+    skip_dot_paths = okf_at_least(manifest.resolved_okf_version, "0.3")
 
     result: dict[Path, str] = {}
 
@@ -88,6 +102,8 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
         dirs: set[Path] = {root}
         for md_file in root.rglob("*.md"):
             if patterns and _is_excluded(md_file, root, patterns):
+                continue
+            if skip_dot_paths and is_dot_path(md_file, root):
                 continue
             current = md_file.parent
             while True:
@@ -109,6 +125,8 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
                     continue
                 if patterns and _is_excluded(child, root, patterns):
                     continue
+                if skip_dot_paths and is_dot_path(child, root):
+                    continue
                 content = read_markdown(child, errors="replace")
                 fm, _ = parse_frontmatter(content)
                 title = str(fm["title"]) if fm and fm.get("title") else child.stem
@@ -121,6 +139,27 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
                     )
                 )
 
-            result[d / index_name] = build_index_content(d, entries, subdirs)
+            index_path = d / index_name
+            body = build_index_content(d, entries, subdirs)
+            header = _existing_root_header(index_path) if d == root else None
+            result[index_path] = header + "\n" + body if header else body
 
     return result
+
+
+def _existing_root_header(index_path: Path) -> str | None:
+    """Return the frontmatter block of an existing root index.md, as written.
+
+    Args:
+        index_path: Path of the root index.md.
+
+    Returns:
+        The raw block, ending with a line break, or None if the file does
+        not exist or has no frontmatter block.
+    """
+    if not index_path.is_file():
+        return None
+    block = frontmatter_block(read_markdown(index_path, errors="replace"))
+    if block is None:
+        return None
+    return block if block.endswith("\n") else block + "\n"

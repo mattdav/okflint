@@ -106,6 +106,27 @@ class TestCmdValidate:
         )
         assert _cmd_validate(args) == 2
 
+    def test_exit_2_on_unknown_okf_version(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        root = tmp_path / "root"
+        root.mkdir()
+        manifest = tmp_path / "m.yaml"
+        manifest.write_text(
+            "okf_version: '0.4'\n"
+            "base:\n"
+            "  roots:\n"
+            f"    - path: '{root.as_posix()}'\n"
+            "  reserved_files:\n"
+            "    index: index.md\n"
+            "    log: log.md\n",
+            encoding="utf-8",
+        )
+        parser = build_parser()
+        args = parser.parse_args(["validate", "--manifest", str(manifest), str(root)])
+        assert _cmd_validate(args) == 2
+        assert "Unknown okf_version" in capsys.readouterr().err
+
     def test_json_output_contains_diagnostics(
         self,
         minimal_manifest: tuple[Path, Path],

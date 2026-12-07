@@ -57,6 +57,7 @@ class HygieneConfig:
     okf_v02_shapes: Literal["off", "warn", "error"]
     legacy_forms: Literal["off", "warn", "error"]
     stale_content: Literal["off", "warn", "error"]
+    untyped_markdown: Literal["off", "warn", "error"]
     split: SplitConfig
 
 
@@ -93,11 +94,44 @@ class Manifest:
         return self.okf_version or "0.2"
 
 
+def _version_tuple(version: str) -> tuple[int, ...]:
+    """Split a `<major>.<minor>` OKF version into integers.
+
+    Args:
+        version: Version string such as ``"0.2"`` or ``"0.10"``.
+
+    Returns:
+        The numeric components, e.g. ``(0, 2)``.
+    """
+    return tuple(int(part) for part in version.split("."))
+
+
+@beartype
+def okf_at_least(version: str | None, minimum: str) -> bool:
+    """Return True if an OKF version is at or after a minimum version.
+
+    Versions are compared as numbers, not strings, so ``"0.10"`` comes after
+    ``"0.9"``. Rules introduced by a revision switch on with this helper, so
+    later revisions keep them (an exact ``== "0.2"`` test would silently turn
+    them off on 0.3).
+
+    Args:
+        version: Version to test, or None (no declared version).
+        minimum: Lowest version for which the result is True.
+
+    Returns:
+        False when ``version`` is None, otherwise the numeric comparison.
+    """
+    if version is None:
+        return False
+    return _version_tuple(version) >= _version_tuple(minimum)
+
+
 # Valid hygiene values
 _HYGIENE_VALUES: frozenset[str] = frozenset({"off", "warn", "error"})
 
 # Recognised OKF versions
-_VALID_OKF_VERSIONS: frozenset[str] = frozenset({"0.1", "0.2"})
+_VALID_OKF_VERSIONS: frozenset[str] = frozenset({"0.1", "0.2", "0.3"})
 
 # Default SplitConfig: no length gate, no exemptions
 _DEFAULT_SPLIT_CONFIG = SplitConfig(
@@ -115,6 +149,7 @@ _DEFAULT_HYGIENE = HygieneConfig(
     okf_v02_shapes="warn",
     legacy_forms="off",
     stale_content="off",
+    untyped_markdown="warn",
     split=_DEFAULT_SPLIT_CONFIG,
 )
 
@@ -328,6 +363,7 @@ def _parse_hygiene(raw: Any) -> HygieneConfig:
         okf_v02_shapes=_get_level("okf_v02_shapes", "warn"),
         legacy_forms=_get_level("legacy_forms", "off"),
         stale_content=_get_level("stale_content", "off"),
+        untyped_markdown=_get_level("untyped_markdown", "warn"),
         split=_parse_split_config(raw.get("split")),
     )
 
@@ -433,7 +469,7 @@ def load_manifest(path: Path) -> Manifest:
             )
         if okf_version == "0.1":
             print(
-                "manifest targets OKF 0.1; 0.2 is the current revision",
+                "manifest targets OKF 0.1; 0.3 is the current revision",
                 file=sys.stderr,
             )
 
