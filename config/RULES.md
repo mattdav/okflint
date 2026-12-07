@@ -56,7 +56,7 @@ clause (§11) and to the structural constraints of reserved files (§8, §9, §1
 
 ### `F001` — Frontmatter absent or unparsable
 
-**Severity**: error · **Source**: OKF §11.1
+**Severity**: error (OKF ≤ 0.2; on 0.3, see below) · **Source**: OKF §11.1
 
 Every non-reserved `.md` file must begin with a YAML frontmatter block delimited
 by `---`, and that block must be parsable YAML. Dates and datetimes are kept as
@@ -82,6 +82,15 @@ type: Reference
 
 **Fix**: add a valid frontmatter block at the top of the file.
 
+**OKF v0.3** (§3.2, §11.1): a `.md` file without frontmatter is not a
+concept and does not break conformance; validators should warn. On a base
+declaring `"0.3"`, a **missing** frontmatter block is therefore reported at
+the level of `hygiene.untyped_markdown` (`warn` by default; `error` restores
+the ≤ 0.2 behaviour; `off` silences it). Frontmatter that is **present but
+does not parse as a YAML mapping** is always an error. A file without
+frontmatter is skipped by every later stage, whatever the level. The key
+has no effect before 0.3.
+
 ### `F002` — `type` field absent or empty
 
 **Severity**: error · **Source**: OKF §11.2
@@ -104,6 +113,12 @@ title: My concept
 
 **Fix**: set a descriptive `type`. OKF imposes no particular value; if a profile
 is declared, see `F101`.
+
+**OKF v0.3** (§3.2): a file without `type` is not a concept. On a base
+declaring `"0.3"`, `F002` is reported at the level of
+`hygiene.untyped_markdown` (`warn` by default), exactly like a missing
+frontmatter block (see `F001`), and the file is skipped by every later stage
+(`F003`-`F005`, profile, hygiene).
 
 ### `F003` — `generated` present without `generated.by`
 
@@ -695,8 +710,8 @@ verified: '{"by": "human:matthieu", "at": "2026-10-02"}'
 
 | Code | Stage | Severity | Summary |
 | --- | --- | --- | --- |
-| `F001` | OKF core | error | frontmatter absent/unparsable |
-| `F002` | OKF core | error | `type` absent or empty |
+| `F001` | OKF core | error (0.3: absent → `untyped_markdown`, warn by default) | frontmatter absent/unparsable |
+| `F002` | OKF core | error (0.3: `untyped_markdown`, warn by default) | `type` absent or empty |
 | `F003` | OKF core | error | `generated` present without `generated.by` (v0.2) |
 | `F004` | OKF core | error | `sources` entry without `resource` (v0.2) |
 | `F005` | OKF core | error | `Attested Computation` without `runtime` (v0.2) |
@@ -733,6 +748,12 @@ A base is said to be **OKF-conformant** if it triggers no core errors
 (`F001`, `F002`, `F003`, `F004`, `F005`, `R001`, `R002`). It is
 **profile-conformant** if it additionally triggers no profile errors.
 `okflint validate` requires both to return `exit 0`.
+
+On OKF v0.3, an `F001` for a missing frontmatter block or an `F002` is a
+warning by default (`hygiene.untyped_markdown: warn`): such a file is not a
+concept and does not affect conformance (§11.1). Set
+`hygiene.untyped_markdown: error` to make every `.md` file in the base a
+typed concept again.
 
 `okflint audit` applies these same checks in descriptive mode (`exit 0` always),
 with the severities declared in the manifest. The difference with `validate` is

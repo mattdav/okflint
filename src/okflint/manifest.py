@@ -57,6 +57,7 @@ class HygieneConfig:
     okf_v02_shapes: Literal["off", "warn", "error"]
     legacy_forms: Literal["off", "warn", "error"]
     stale_content: Literal["off", "warn", "error"]
+    untyped_markdown: Literal["off", "warn", "error"]
     split: SplitConfig
 
 
@@ -148,6 +149,7 @@ _DEFAULT_HYGIENE = HygieneConfig(
     okf_v02_shapes="warn",
     legacy_forms="off",
     stale_content="off",
+    untyped_markdown="warn",
     split=_DEFAULT_SPLIT_CONFIG,
 )
 
@@ -361,6 +363,7 @@ def _parse_hygiene(raw: Any) -> HygieneConfig:
         okf_v02_shapes=_get_level("okf_v02_shapes", "warn"),
         legacy_forms=_get_level("legacy_forms", "off"),
         stale_content=_get_level("stale_content", "off"),
+        untyped_markdown=_get_level("untyped_markdown", "warn"),
         split=_parse_split_config(raw.get("split")),
     )
 

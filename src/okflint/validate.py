@@ -173,12 +173,27 @@ def undecodable_diagnostic(path: str) -> Diagnostic:
     )
 
 
+def _has_type(frontmatter: dict[str, Any]) -> bool:
+    """Return True if a frontmatter carries a non-empty `type`.
+
+    Args:
+        frontmatter: Parsed frontmatter.
+
+    Returns:
+        False when `type` is absent, null or blank.
+    """
+    value = frontmatter.get("type")
+    return value is not None and str(value).strip() != ""
+
+
 @beartype
 def check_core_concept(
     path: str,
     frontmatter: dict[str, Any] | None,
     *,
     okf_version: str = "0.2",
+    frontmatter_present: bool | None = None,
+    untyped_level: Literal["off", "warn", "error"] = "warn",
 ) -> list[Diagnostic]:
     """Check OKF core rules on a concept file.
 
@@ -191,36 +206,85 @@ def check_core_concept(
             (SPEC-002 §1). F003/F004/F005 fire from ``"0.2"`` on: a base
             declaring ``"0.1"`` must be validated exactly as before
             v0.2 support was added.
+        frontmatter_present: Whether the file opens with a delimited
+            frontmatter block (see ``scanner.has_frontmatter_block``). Only
+            read from OKF 0.3 on, when ``frontmatter`` is None, to tell a
+            file without frontmatter from one whose frontmatter does not
+            parse. None (unknown) is read as present, so a caller that does
+            not say gets the stricter verdict.
+        untyped_level: From OKF 0.3 on, the level (``hygiene.untyped_markdown``)
+            for a file without frontmatter (F001) or without `type` (F002).
+            Such a file is not a concept and does not break conformance
+            (OKF v0.3 §3.2). Ignored before 0.3, where both are errors.
 
     Returns:
         List of Diagnostic (F001, F002, and — from v0.2 — F003, F004, F005).
     """
     diags: list[Diagnostic] = []
+    lenient = okf_at_least(okf_version, "0.3")
+    untyped_severity: Literal["warning", "error"] = (
+        "error" if untyped_level == "error" else "warning"
+    )
 
     # F001: frontmatter absent or unparsable
     if frontmatter is None:
-        diags.append(
-            Diagnostic(
-                code="F001",
-                tier="core",
-                severity="error",
-                file=path,
-                message="frontmatter absent or unparsable",
+        if not lenient:
+            diags.append(
+                Diagnostic(
+                    code="F001",
+                    tier="core",
+                    severity="error",
+                    file=path,
+                    message="frontmatter absent or unparsable",
+                )
             )
-        )
+        elif frontmatter_present is False:
+            if untyped_level != "off":
+                diags.append(
+                    Diagnostic(
+                        code="F001",
+                        tier="core",
+                        severity=untyped_severity,
+                        file=path,
+                        message="frontmatter absent: not an OKF concept",
+                    )
+                )
+        else:
+            diags.append(
+                Diagnostic(
+                    code="F001",
+                    tier="core",
+                    severity="error",
+                    file=path,
+                    message="frontmatter does not parse as a YAML mapping",
+                )
+            )
         return diags  # F002-F005 impossible without frontmatter
 
     # F002: type field absent or empty
-    if "type" not in frontmatter or str(frontmatter["type"]).strip() == "":
-        diags.append(
-            Diagnostic(
-                code="F002",
-                tier="core",
-                severity="error",
-                file=path,
-                message="`type` field absent or empty",
+    if not _has_type(frontmatter):
+        if not lenient:
+            diags.append(
+                Diagnostic(
+                    code="F002",
+                    tier="core",
+                    severity="error",
+                    file=path,
+                    message="`type` field absent or empty",
+                )
             )
-        )
+        elif untyped_level != "off":
+            diags.append(
+                Diagnostic(
+                    code="F002",
+                    tier="core",
+                    severity=untyped_severity,
+                    file=path,
+                    message="`type` field absent or empty: not an OKF concept",
+                )
+            )
+        if lenient:
+            return diags  # not a concept: F003-F005 do not apply
 
     if not okf_at_least(okf_version, "0.2"):
         return diags
@@ -1416,15 +1480,24 @@ def validate_file(
     diagnostics: list[Diagnostic] = []
 
     # OKF core
-    core_diags = check_core_concept(rel, fm, okf_version=manifest.resolved_okf_version)
+    core_diags = check_core_concept(
+        rel,
+        fm,
+        okf_version=manifest.resolved_okf_version,
+        frontmatter_present=has_frontmatter_block(content),
+        untyped_level=(
+            manifest.hygiene.untyped_markdown
+            if manifest.hygiene is not None
+            else "warn"
+        ),
+    )
     diagnostics.extend(core_diags)
 
-    # If F001 or F002 → skip subsequent stages
-    if any(d.code in ("F001", "F002") for d in core_diags):
+    # No frontmatter or no `type` → not a concept: skip subsequent stages.
+    # Before OKF 0.3 this is exactly when F001/F002 fire; from 0.3 on the
+    # file is skipped even when `hygiene.untyped_markdown` is off.
+    if fm is None or not _has_type(fm):
         return diagnostics
-
-    # fm is necessarily non-None here (F001 did not fire)
-    assert fm is not None
 
     safe_body = blank_code_spans(body)
     wikilinks = extract_wikilinks(safe_body, base_index)

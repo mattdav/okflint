@@ -2199,3 +2199,102 @@ class TestS208OkfV03:
             declared_okf_version="0.3",
         )
         assert "S208" in _codes(diags)
+
+
+class TestUntypedMarkdownOkfV03:
+    def test_missing_type_warns_on_03(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.3", "README.md", "---\ntitle: x\n---\n")
+        assert [(d.code, d.severity) for d in diags] == [("F002", "warning")]
+
+    def test_missing_frontmatter_warns_on_03(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.3", "README.md", "# Readme\n")
+        assert [(d.code, d.severity) for d in diags] == [("F001", "warning")]
+
+    def test_missing_type_is_error_with_untyped_markdown_error(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "---\ntitle: x\n---\n",
+            hygiene="hygiene:\n  untyped_markdown: error\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F002", "error")]
+
+    def test_missing_frontmatter_is_error_with_untyped_markdown_error(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "# Readme\n",
+            hygiene="hygiene:\n  untyped_markdown: error\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_untyped_markdown_off_is_silent_and_skips_later_stages(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "---\ntitle: x\nstale_after: nonsense\n---\nSee [[missing]].\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n  broken_links: error\n",
+        )
+        assert not diags
+
+    def test_missing_frontmatter_off_is_silent_on_03(self, tmp_path: Path) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "# Readme\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n",
+        )
+        assert not diags
+
+    def test_unparsable_frontmatter_is_error_on_03_even_when_off(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "doc.md",
+            "---\ntype: [unclosed\n---\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_missing_type_is_error_on_02_whatever_the_level(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.2",
+            "README.md",
+            "---\ntitle: x\n---\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F002", "error")]
+
+    def test_missing_frontmatter_is_error_on_02(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.2", "README.md", "# Readme\n")
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_check_core_concept_unknown_presence_is_error_on_03(self) -> None:
+        diags = check_core_concept("doc.md", None, okf_version="0.3")
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_run_validate_exits_0_with_untyped_file_on_03(self, tmp_path: Path) -> None:
+        manifest_path = _versioned_manifest(tmp_path, "0.3")
+        root = tmp_path / "root"
+        (root / "README.md").write_text("# Readme\n", encoding="utf-8")
+        (root / "concept.md").write_text(
+            "---\ntype: Reference\n---\n", encoding="utf-8"
+        )
+        diags, code = run_validate(manifest_path, [root])
+        assert code == 0
+        assert _codes(diags) == ["F001"]

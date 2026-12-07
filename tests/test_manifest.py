@@ -553,3 +553,27 @@ class TestResolvedOkfVersion:
     def test_03_resolves_to_03(self, tmp_path: Path) -> None:
         f = _write_versioned_manifest(tmp_path, "0.3")
         assert load_manifest(f).resolved_okf_version == "0.3"
+
+
+class TestUntypedMarkdownLevel:
+    def _manifest(self, tmp_path: Path, hygiene: str) -> Path:
+        f = _write_versioned_manifest(tmp_path, "0.3")
+        f.write_text(f.read_text(encoding="utf-8") + hygiene, encoding="utf-8")
+        return f
+
+    def test_defaults_to_warn(self, tmp_path: Path) -> None:
+        m = load_manifest(self._manifest(tmp_path, "hygiene:\n  broken_links: warn\n"))
+        assert m.hygiene is not None
+        assert m.hygiene.untyped_markdown == "warn"
+
+    def test_error_level_parsed(self, tmp_path: Path) -> None:
+        m = load_manifest(
+            self._manifest(tmp_path, "hygiene:\n  untyped_markdown: error\n")
+        )
+        assert m.hygiene is not None
+        assert m.hygiene.untyped_markdown == "error"
+
+    def test_invalid_value_raises(self, tmp_path: Path) -> None:
+        f = self._manifest(tmp_path, "hygiene:\n  untyped_markdown: loud\n")
+        with pytest.raises(ManifestError, match="hygiene.untyped_markdown"):
+            load_manifest(f)
