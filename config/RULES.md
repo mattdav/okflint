@@ -109,7 +109,7 @@ Optional families are never a defect when absent (OKF v0.2 conformance clause,
 §11). But when a concept *does* carry a `generated` block, the spec makes
 `generated.by` REQUIRED inside it — so a `generated` block without a `by` is a
 structural violation, not a missing option. Only fires on a base whose
-resolved `okf_version` is `"0.2"`; a base declaring `"0.1"` is validated
+resolved `okf_version` is `"0.2"` or later; a base declaring `"0.1"` is validated
 exactly as before v0.2 support existed.
 
 ```yaml
@@ -138,7 +138,7 @@ generated:
 Same principle as `F003`: `sources` is optional, but a present `sources` MUST
 be a list of mappings, and each entry MUST carry `resource`. A `sources`
 value that is not a list of mappings also triggers this code. Only fires on a
-base whose resolved `okf_version` is `"0.2"`.
+base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ F004: entry without resource
@@ -170,7 +170,7 @@ itself, not through a manifest — hardcoded in the engine exactly like
 applies with or without a manifest loaded, and creates no exemption to
 `F101`/`F201`: a manifest that declares `Attested Computation` still must
 declare it exhaustively, and okflint still enforces its own schema on top.
-Only fires on a base whose resolved `okf_version` is `"0.2"`.
+Only fires on a base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ F005: Attested Computation without runtime
@@ -410,7 +410,7 @@ MUSTs), not a structural requirement. It only fires when `status` is present.
 **Never fires** if the manifest declares a `status_values` controlled
 vocabulary for the concept's type (`F105`, Stage 2): the producer's profile
 overrides the spec's default. Only fires on a base whose resolved
-`okf_version` is `"0.2"`.
+`okf_version` is `"0.2"` or later.
 
 Overriding the vocabulary via `status_values` costs **portability, not
 conformance**: a third-party consumer knows what to do with `deprecated`,
@@ -450,7 +450,7 @@ A bare date (`2026-01-01`) is a pre-amendment form: it does not trigger
 `S204` and is reported by `S208` instead. Does not double-report
 `stale_after` if it is already listed in `profile.date_fields` (already
 covered by `S102`). Only fires on a base whose resolved `okf_version` is
-`"0.2"`.
+`"0.2"` or later.
 
 ```yaml
 # ❌ S204
@@ -475,7 +475,7 @@ must carry a full ISO 8601 date-time with an explicit offset (a date alone,
 or a date-time without offset, does not qualify; a space instead of `T` is
 accepted). `verified`
 may be a bare mapping (see below) — its single entry is checked the same way.
-Only fires on a base whose resolved `okf_version` is `"0.2"`.
+Only fires on a base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ S205
@@ -506,7 +506,7 @@ generated:
 forms ([SPEC-002](../docs/specs/SPEC-002_okf-v0.2.md) §4):
 `<producer>/<version>`, `human:<id>`, `process:<id>`. `okflint` never verifies
 that the designated identity actually exists — only the shape. Only fires on
-a base whose resolved `okf_version` is `"0.2"`.
+a base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ S206
@@ -541,7 +541,7 @@ should carry `resource` and `receipt`; `attester`, if present, should carry
 a `computation` field or a `# Computation` body block — both present or
 neither is flagged. `okflint` never requires the paths referenced (`computation`,
 `executor.resource`, `attester.resource`) to resolve to an existing file. Only
-fires on a base whose resolved `okf_version` is `"0.2"`.
+fires on a base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ S207: both a field and a body block
@@ -571,7 +571,7 @@ check is skipped for a `stale_after` listed in `profile.date_fields`. The `times
 neutralised if `timestamp` is declared (`required` or `optional`) in the
 concept's profile type — a producer may legitimately keep the field under a
 different meaning. The `# Citations` check has no such override. Only fires
-on a base whose **declared** `okf_version` is exactly `"0.2"` — unlike the
+on a base whose **declared** `okf_version` is `"0.2"` or later — unlike the
 rest of the v0.2 shape family, this does *not* use the resolved version: a
 base with no manifest, or no declared version, resolves to `"0.2"` but must
 stay silent here, since it predates v0.2 support and never used these forms
@@ -614,7 +614,7 @@ date-time with offset is converted. The evaluation instant is recorded in
 the diagnostic message so the verdict stays reproducible after the fact.
 Malformed or offset-less `stale_after` values are left to
 `S204`/`S102`, not re-reported here. Only fires on a base whose resolved
-`okf_version` is `"0.2"`.
+`okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ S209 (if evaluated on or after 2026-06-01)
@@ -638,7 +638,7 @@ a mapping or a list of mappings ([SPEC-002](../docs/specs/SPEC-002_okf-v0.2.md)
 is stored as text: the `by`/`at` checks (`S205`, `S206`) never see it. Only a
 value that is **present but of an invalid shape** is flagged; an absent
 optional field never is. Only fires on a base whose resolved `okf_version` is
-`"0.2"`.
+`"0.2"` or later.
 
 ```yaml
 # ❌ S210: a JSON string, not a mapping

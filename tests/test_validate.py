@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from okflint.manifest import SplitConfig, TypeConfig, load_manifest
+from okflint.manifest import SplitConfig, TypeConfig, load_manifest, okf_at_least
 from okflint.scanner import MarkdownLink, WikiLink, build_file_index
 from okflint.validate import (
     Diagnostic,
@@ -1917,3 +1917,26 @@ class TestRunValidate:
         diags, code = run_validate(manifest_path, [Path("root_b")])
         assert code == 0
         assert not any("ignored.md" in d.file for d in diags)
+
+
+# ---------------------------------------------------------------------------
+# OKF v0.3
+# ---------------------------------------------------------------------------
+
+
+class TestOkfAtLeast:
+    @pytest.mark.parametrize(
+        ("version", "minimum", "expected"),
+        [
+            ("0.2", "0.2", True),
+            ("0.3", "0.2", True),
+            ("0.1", "0.2", False),
+            ("0.10", "0.9", True),
+            ("1.0", "0.3", True),
+            (None, "0.2", False),
+        ],
+    )
+    def test_compares_versions_numerically(
+        self, version: str | None, minimum: str, expected: bool
+    ) -> None:
+        assert okf_at_least(version, minimum) is expected

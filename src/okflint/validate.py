@@ -19,6 +19,7 @@ from okflint.manifest import (
     SplitConfig,
     TypeConfig,
     load_manifest,
+    okf_at_least,
 )
 from okflint.scanner import (
     MarkdownLink,
@@ -181,12 +182,12 @@ def check_core_concept(
         okf_version: Resolved OKF version driving the base (see
             ``Manifest.resolved_okf_version``). Defaults to ``"0.2"``,
             matching the engine's default when no manifest is loaded
-            (SPEC-002 §1). F003/F004/F005 only fire when this is ``"0.2"``:
-            a base declaring ``"0.1"`` must be validated exactly as before
+            (SPEC-002 §1). F003/F004/F005 fire from ``"0.2"`` on: a base
+            declaring ``"0.1"`` must be validated exactly as before
             v0.2 support was added.
 
     Returns:
-        List of Diagnostic (F001, F002, and — on v0.2 — F003, F004, F005).
+        List of Diagnostic (F001, F002, and — from v0.2 — F003, F004, F005).
     """
     diags: list[Diagnostic] = []
 
@@ -215,7 +216,7 @@ def check_core_concept(
             )
         )
 
-    if okf_version != "0.2":
+    if not okf_at_least(okf_version, "0.2"):
         return diags
 
     # F003: `generated` present without `generated.by` (SPEC-002 §3a)
@@ -797,14 +798,14 @@ def check_hygiene_okf_v02_shapes(
             to avoid double-reporting `stale_after` when it is already
             covered by S102.
         okf_version: Resolved OKF version driving the base. Defaults to
-            `"0.2"`. S203-S207 only fire when this is `"0.2"`: a base
-            declaring `"0.1"` must be validated exactly as before v0.2
-            support was added.
+            `"0.2"`. S203-S207 fire from `"0.2"` on: a base declaring
+            `"0.1"` must be validated exactly as before v0.2 support was
+            added.
 
     Returns:
         List of Diagnostic (S203, S204, S205, S206, S207, S210).
     """
-    if level == "off" or okf_version != "0.2":
+    if level == "off" or not okf_at_least(okf_version, "0.2"):
         return []
 
     severity: Literal["warning", "error"] = "warning" if level == "warn" else "error"
@@ -964,7 +965,7 @@ def check_hygiene_legacy_forms(
     type_cfg: TypeConfig | None = None,
     date_fields: list[str] | None = None,
 ) -> list[Diagnostic]:
-    """Check for residual OKF v0.1 forms in a v0.2 base (S208).
+    """Check for residual OKF v0.1 forms in a v0.2+ base (S208).
 
     Args:
         path: Relative file path.
@@ -984,7 +985,7 @@ def check_hygiene_legacy_forms(
     Returns:
         List of Diagnostic (S208).
     """
-    if level == "off" or declared_okf_version != "0.2":
+    if level == "off" or not okf_at_least(declared_okf_version, "0.2"):
         return []
 
     severity: Literal["warning", "error"] = "warning" if level == "warn" else "error"
@@ -1058,8 +1059,8 @@ def check_hygiene_stale_content(
         level: Control level (off | warn | error), from
             `hygiene.stale_content`.
         okf_version: Resolved OKF version driving the base. Defaults to
-            `"0.2"`. S209 only fires when this is `"0.2"`, consistent with
-            the rest of the OKF v0.2 shape family.
+            `"0.2"`. S209 fires from `"0.2"` on, consistent with the rest
+            of the OKF v0.2 shape family.
         evaluation_date: Date or date-time to evaluate staleness against
             (a date is the start of that day in UTC, a naive date-time is
             read as UTC). Defaults to the current instant in UTC when
@@ -1069,7 +1070,7 @@ def check_hygiene_stale_content(
     Returns:
         List of Diagnostic (S209).
     """
-    if level == "off" or okf_version != "0.2":
+    if level == "off" or not okf_at_least(okf_version, "0.2"):
         return []
 
     stale_after = frontmatter.get("stale_after")
