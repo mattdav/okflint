@@ -8,7 +8,11 @@ tags: [python, cli, linter, okf, open-source]
 # okflint
 
 **The Ruff of documentation.** A deterministic compliance linter for documentary
-bases in [Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md).
+bases in [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md).
+
+Supports OKF **v0.3**, v0.2 and v0.1, selected by `okf_version` in the
+manifest (`"0.2"` when unset). See [`config/RULES.md`](config/RULES.md) for
+what changes per version.
 
 [![MIT License](https://img.shields.io/badge/License-MIT-green.svg)](https://choosealicense.com/licenses/mit/)
 ![Python](https://img.shields.io/badge/python-3.12+-3670A0?style=flat&logo=python&logoColor=ffdd54)
@@ -114,7 +118,8 @@ types:
 ```
 
 > **OKF resources** —
-> [Official Google Cloud spec](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)
+> [OKF v0.3 spec](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)
+> · [OKF v0.2 spec (Google Cloud)](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md)
 > · [openknowledgeformat.com](https://openknowledgeformat.com/) (examples, templates, online validator)
 > · [okf.md](https://okf.md/spec/) (annotated guide)
 
@@ -322,7 +327,8 @@ possible.
 `index.md` per directory (progressive disclosure), listing the directory's
 `.md` files (title + optional description from frontmatter) and links to
 sub-directories that have their own index. No frontmatter is emitted, except
-that a root-level `index.md` may carry `okf_version` if you add it by hand
+that a root-level `index.md` may carry `okf_version` (on OKF v0.3, any bundle
+metadata such as `title`, `description`, `license`) if you add it by hand
 (R001).
 
 By default `index` runs in **dry-run mode**: it prints a unified diff for

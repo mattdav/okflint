@@ -170,6 +170,23 @@ def parse_frontmatter(content: str) -> tuple[dict[str, Any] | None, str]:
         return None, content
 
 
+@beartype
+def has_frontmatter_block(content: str) -> bool:
+    """Return True if the file opens with a `---`-delimited frontmatter block.
+
+    Unlike ``parse_frontmatter``, this does not parse the block: it tells a
+    file with no frontmatter apart from one whose frontmatter is present but
+    does not parse as a YAML mapping (OKF v0.3 §3.2 vs §11.1).
+
+    Args:
+        content: Full file content.
+
+    Returns:
+        True if a delimited block is present, whatever it contains.
+    """
+    return _FRONTMATTER_RE.match(content) is not None
+
+
 def _is_excluded(file: Path, root: Path, patterns: list[str]) -> bool:
     """Return True if the file matches any exclusion pattern relative to root.
 

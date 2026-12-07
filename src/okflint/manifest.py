@@ -130,7 +130,7 @@ def okf_at_least(version: str | None, minimum: str) -> bool:
 _HYGIENE_VALUES: frozenset[str] = frozenset({"off", "warn", "error"})
 
 # Recognised OKF versions
-_VALID_OKF_VERSIONS: frozenset[str] = frozenset({"0.1", "0.2"})
+_VALID_OKF_VERSIONS: frozenset[str] = frozenset({"0.1", "0.2", "0.3"})
 
 # Default SplitConfig: no length gate, no exemptions
 _DEFAULT_SPLIT_CONFIG = SplitConfig(
@@ -466,7 +466,7 @@ def load_manifest(path: Path) -> Manifest:
             )
         if okf_version == "0.1":
             print(
-                "manifest targets OKF 0.1; 0.2 is the current revision",
+                "manifest targets OKF 0.1; 0.3 is the current revision",
                 file=sys.stderr,
             )
 

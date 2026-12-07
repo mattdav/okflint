@@ -1924,6 +1924,36 @@ class TestRunValidate:
 # ---------------------------------------------------------------------------
 
 
+def _versioned_manifest(tmp_path: Path, version: str, hygiene: str = "") -> Path:
+    root = tmp_path / "root"
+    root.mkdir(exist_ok=True)
+    manifest_path = tmp_path / "manifest.yaml"
+    manifest_path.write_text(
+        f"okf_version: '{version}'\n"
+        "base:\n"
+        "  name: test-base\n"
+        "  roots:\n"
+        f"    - path: '{root.as_posix()}'\n"
+        "  reserved_files:\n"
+        "    index: index.md\n"
+        "    log: log.md\n" + hygiene,
+        encoding="utf-8",
+    )
+    return manifest_path
+
+
+def _validate_one(
+    tmp_path: Path, version: str, name: str, content: str, hygiene: str = ""
+) -> list[Diagnostic]:
+    manifest_path = _versioned_manifest(tmp_path, version, hygiene)
+    m = load_manifest(manifest_path)
+    root = m.base.roots[0].path
+    f = root / name
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(content, encoding="utf-8")
+    return validate_file(f, m, build_file_index([root]))
+
+
 class TestOkfAtLeast:
     @pytest.mark.parametrize(
         ("version", "minimum", "expected"),
@@ -1940,3 +1970,232 @@ class TestOkfAtLeast:
         self, version: str | None, minimum: str, expected: bool
     ) -> None:
         assert okf_at_least(version, minimum) is expected
+
+
+_ROOT_INDEX_V03 = (
+    "---\n"
+    "okf_version: '0.3'\n"
+    "title: Acme retail analytics\n"
+    "description: Tables and metrics for Acme retail.\n"
+    "license: CC-BY-4.0\n"
+    "x-acme-folders: {tables: Tables}\n"
+    "---\n"
+    "# Index\n"
+)
+
+
+class TestR001OkfV03:
+    def test_root_index_bundle_metadata_passes_on_03(self) -> None:
+        diags = check_core_reserved_index(
+            "index.md", _ROOT_INDEX_V03, is_root_index=True, okf_version="0.3"
+        )
+        assert not diags
+
+    def test_root_index_bundle_metadata_fails_on_02(self) -> None:
+        diags = check_core_reserved_index(
+            "index.md", _ROOT_INDEX_V03, is_root_index=True, okf_version="0.2"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_subfolder_index_with_frontmatter_fails_on_03(self) -> None:
+        content = "---\ntitle: Tables\n---\n# Index\n"
+        diags = check_core_reserved_index(
+            "tables/index.md", content, is_root_index=False, okf_version="0.3"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_subfolder_index_with_unparsable_frontmatter_fails_on_03(self) -> None:
+        content = "---\n: [unclosed\n---\n# Index\n"
+        diags = check_core_reserved_index(
+            "tables/index.md", content, is_root_index=False, okf_version="0.3"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_root_index_with_unparsable_frontmatter_fails_on_03(self) -> None:
+        content = "---\ntitle: [unclosed\n---\n# Index\n"
+        diags = check_core_reserved_index(
+            "index.md", content, is_root_index=True, okf_version="0.3"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_index_without_frontmatter_passes_on_03(self) -> None:
+        diags = check_core_reserved_index(
+            "tables/index.md", "# Index\n", is_root_index=False, okf_version="0.3"
+        )
+        assert not diags
+
+    def test_validate_file_uses_manifest_version(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.3", "index.md", _ROOT_INDEX_V03)
+        assert "R001" not in _codes(diags)
+
+
+class TestR002OkfV03:
+    def test_log_with_frontmatter_fails_on_03(self) -> None:
+        content = "---\ntitle: Log\n---\n## 2026-05-22\n"
+        diags = check_core_reserved_log("log.md", content, okf_version="0.3")
+        assert "R002" in _codes(diags)
+
+    def test_log_with_frontmatter_unchanged_on_02(self) -> None:
+        content = "---\ntitle: Log\n---\n## 2026-05-22\n"
+        diags = check_core_reserved_log("log.md", content, okf_version="0.2")
+        assert not diags
+
+    def test_log_without_frontmatter_passes_on_03(self) -> None:
+        diags = check_core_reserved_log("log.md", "## 2026-05-22\n", okf_version="0.3")
+        assert not diags
+
+
+class TestCoreRulesOkfV03:
+    def test_f003_fires_on_03(self) -> None:
+        diags = check_core_concept(
+            "doc.md", {"type": "Reference", "generated": {"at": "x"}}, okf_version="0.3"
+        )
+        assert "F003" in _codes(diags)
+
+    def test_f004_fires_on_03(self) -> None:
+        diags = check_core_concept(
+            "doc.md", {"type": "Reference", "sources": [{"id": "a"}]}, okf_version="0.3"
+        )
+        assert "F004" in _codes(diags)
+
+    def test_f005_fires_on_03(self) -> None:
+        diags = check_core_concept(
+            "doc.md", {"type": "Attested Computation"}, okf_version="0.3"
+        )
+        assert "F005" in _codes(diags)
+
+
+_SHAPES_FM: dict[str, object] = {
+    "type": "Attested Computation",
+    "runtime": "bigquery",
+    "status": "wip",
+    "stale_after": "01/01/2026",
+    "generated": {"by": "someone", "at": "2026-01-01T10:00:00"},
+    "verified": "yes",
+    "parameters": [{"name": "x"}],
+}
+
+
+class TestShapesFamilyOkfV03:
+    @pytest.mark.parametrize("code", ["S203", "S204", "S205", "S206", "S207", "S210"])
+    @pytest.mark.parametrize("version", ["0.2", "0.3"])
+    def test_rule_fires_on_02_and_03(self, version: str, code: str) -> None:
+        diags = check_hygiene_okf_v02_shapes(
+            "doc.md", dict(_SHAPES_FM), "", "warn", okf_version=version
+        )
+        assert code in _codes(diags)
+
+    @pytest.mark.parametrize("version", ["0.2", "0.3"])
+    def test_s209_fires_on_02_and_03(self, version: str) -> None:
+        diags = check_hygiene_stale_content(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2026-06-07"},
+            "warn",
+            okf_version=version,
+            evaluation_date=date(2026, 6, 8),
+        )
+        assert "S209" in _codes(diags)
+
+    def test_s209_bare_date_is_start_of_day_utc_on_03(self) -> None:
+        fm = {"type": "Reference", "stale_after": "2027-06-07"}
+        before = check_hygiene_stale_content(
+            "doc.md",
+            fm,
+            "warn",
+            okf_version="0.3",
+            evaluation_date=datetime(2027, 6, 6, 23, 59, tzinfo=UTC),
+        )
+        at = check_hygiene_stale_content(
+            "doc.md",
+            fm,
+            "warn",
+            okf_version="0.3",
+            evaluation_date=datetime(2027, 6, 7, 0, 0, tzinfo=UTC),
+        )
+        assert "S209" not in _codes(before)
+        assert "S209" in _codes(at)
+
+    def test_s204_accepts_bare_date_on_03(self) -> None:
+        diags = check_hygiene_okf_v02_shapes(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2027-06-07"},
+            "",
+            "warn",
+            okf_version="0.3",
+        )
+        assert "S204" not in _codes(diags)
+
+    def test_s205_still_flags_bare_date_on_03(self) -> None:
+        diags = check_hygiene_okf_v02_shapes(
+            "doc.md",
+            {"type": "Reference", "generated": {"by": "a/1", "at": "2027-06-07"}},
+            "",
+            "warn",
+            okf_version="0.3",
+        )
+        assert "S205" in _codes(diags)
+
+    def test_s206_accepts_any_scheme_on_03(self) -> None:
+        fm = {
+            "type": "Reference",
+            "verified": [
+                {"by": "team:finance-fpa", "at": "2026-06-25T09:00:00Z"},
+                {"by": "bot:nightly", "at": "2026-06-25T09:00:00Z"},
+            ],
+        }
+        on_03 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.3"
+        )
+        on_02 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.2"
+        )
+        assert "S206" not in _codes(on_03)
+        assert "S206" in _codes(on_02)
+
+    def test_s207_parameter_required_is_optional_on_03(self) -> None:
+        fm = {
+            "type": "Attested Computation",
+            "runtime": "bigquery",
+            "parameters": [{"name": "year", "type": "integer"}],
+            "computation": "/q.sql",
+        }
+        on_03 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.3"
+        )
+        on_02 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.2"
+        )
+        assert "S207" not in _codes(on_03)
+        assert "S207" in _codes(on_02)
+
+
+class TestS208OkfV03:
+    def test_bare_date_not_legacy_on_03(self) -> None:
+        diags = check_hygiene_legacy_forms(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2027-06-07"},
+            "",
+            "warn",
+            declared_okf_version="0.3",
+        )
+        assert "S208" not in _codes(diags)
+
+    def test_bare_date_still_legacy_on_02(self) -> None:
+        diags = check_hygiene_legacy_forms(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2027-06-07"},
+            "",
+            "warn",
+            declared_okf_version="0.2",
+        )
+        assert "S208" in _codes(diags)
+
+    def test_timestamp_field_still_legacy_on_03(self) -> None:
+        diags = check_hygiene_legacy_forms(
+            "doc.md",
+            {"type": "Reference", "timestamp": "2026-01-01"},
+            "",
+            "warn",
+            declared_okf_version="0.3",
+        )
+        assert "S208" in _codes(diags)
