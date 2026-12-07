@@ -765,7 +765,9 @@ typed concept again.
 with the severities declared in the manifest. The difference with `validate` is
 the exit code, not the checks.
 
-`okflint index` generates `index.md` files that are always `R001`-conformant
-(no frontmatter, except an optional hand-added `okf_version` at the bundle
-root): it introduces no new rule, it only produces output that satisfies the
-existing one.
+`okflint index` generates `index.md` files that are always `R001`-conformant:
+a sub-directory index gets no frontmatter, and the frontmatter of an existing
+root `index.md` (`okf_version`, or OKF v0.3 bundle metadata) is kept byte for
+byte at the top of the regenerated file (OKF v0.3 §8.1: producers that
+regenerate `index.md` MUST keep it). It introduces no new rule, it only
+produces output that satisfies the existing one.

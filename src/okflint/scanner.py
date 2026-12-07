@@ -171,6 +171,26 @@ def parse_frontmatter(content: str) -> tuple[dict[str, Any] | None, str]:
 
 
 @beartype
+def frontmatter_block(content: str) -> str | None:
+    """Return the raw frontmatter block, delimiters included, as written.
+
+    Unlike ``parse_frontmatter``, this does not parse the block, so a
+    producer can copy it unchanged (OKF v0.3 §4: do not re-serialize
+    values you did not change).
+
+    Args:
+        content: Full file content.
+
+    Returns:
+        The block from the opening ``---`` line through the closing ``---``
+        line (with its line ending, if any), or None if the file does not
+        open with a delimited block.
+    """
+    match = _FRONTMATTER_RE.match(content)
+    return match.group(0) if match else None
+
+
+@beartype
 def has_frontmatter_block(content: str) -> bool:
     """Return True if the file opens with a `---`-delimited frontmatter block.
 
@@ -184,7 +204,7 @@ def has_frontmatter_block(content: str) -> bool:
     Returns:
         True if a delimited block is present, whatever it contains.
     """
-    return _FRONTMATTER_RE.match(content) is not None
+    return frontmatter_block(content) is not None
 
 
 @beartype

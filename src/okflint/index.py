@@ -14,6 +14,7 @@ from beartype import beartype
 from okflint.manifest import Manifest, okf_at_least
 from okflint.scanner import (
     _is_excluded,
+    frontmatter_block,
     is_dot_path,
     parse_frontmatter,
     read_markdown,
@@ -73,9 +74,12 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
     contains at least one (non-excluded) ``.md`` file, directly or in a
     sub-directory. Performs no write.
 
-    From OKF v0.3 on, files and directories whose names start with ``.``
-    are not part of the bundle (§3.2) and are neither listed nor given an
-    index.
+    The frontmatter of an existing ``index.md`` at a root (bundle metadata,
+    OKF v0.3 §8.1, or `okf_version`) is kept byte for byte at the top of the
+    regenerated file: producers that regenerate it MUST keep it. A
+    sub-directory index gets no frontmatter. From OKF v0.3 on, files and
+    directories whose names start with ``.`` are not part of the bundle
+    (§3.2) and are neither listed nor given an index.
 
     Args:
         manifest: Loaded and validated OKF manifest.
@@ -135,6 +139,27 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
                     )
                 )
 
-            result[d / index_name] = build_index_content(d, entries, subdirs)
+            index_path = d / index_name
+            body = build_index_content(d, entries, subdirs)
+            header = _existing_root_header(index_path) if d == root else None
+            result[index_path] = header + "\n" + body if header else body
 
     return result
+
+
+def _existing_root_header(index_path: Path) -> str | None:
+    """Return the frontmatter block of an existing root index.md, as written.
+
+    Args:
+        index_path: Path of the root index.md.
+
+    Returns:
+        The raw block, ending with a line break, or None if the file does
+        not exist or has no frontmatter block.
+    """
+    if not index_path.is_file():
+        return None
+    block = frontmatter_block(read_markdown(index_path, errors="replace"))
+    if block is None:
+        return None
+    return block if block.endswith("\n") else block + "\n"

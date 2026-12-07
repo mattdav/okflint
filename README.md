@@ -326,11 +326,12 @@ possible.
 `index` generates `index.md` files conforming to the OKF §6 format: one
 `index.md` per directory (progressive disclosure), listing the directory's
 `.md` files (title + optional description from frontmatter) and links to
-sub-directories that have their own index. No frontmatter is emitted, except
-that a root-level `index.md` may carry `okf_version` (on OKF v0.3, any bundle
-metadata such as `title`, `description`, `license`) if you add it by hand
-(R001). On OKF v0.3, files and directories whose names start with `.` are not
-part of the bundle and are skipped.
+sub-directories that have their own index. Sub-directory indexes get no
+frontmatter. The frontmatter of an existing root `index.md` (`okf_version`,
+or on OKF v0.3 bundle metadata such as `title`, `description`, `license`) is
+kept as written when the file is regenerated. On OKF v0.3, files and
+directories whose names start with `.` are not part of the bundle and are
+skipped.
 
 By default `index` runs in **dry-run mode**: it prints a unified diff for
 each `index.md` that would change (or "index.md up to date" if none) and
