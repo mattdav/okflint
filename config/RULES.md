@@ -703,4 +703,7 @@ the exit code, not the checks.
 `okflint index` generates `index.md` files that are always `R001`-conformant
 (no frontmatter, except an optional hand-added `okf_version` at the bundle
 root): it introduces no new rule, it only produces output that satisfies the
-existing one.
+existing one. The optional `index` block of the manifest (`folder_main_page`,
+`root_folder_map`) only adds descriptions to sub-directory entries in the
+index body; it adds no frontmatter. `root_folder_map` reads its mapping from
+the existing root `index.md` frontmatter, which `R001` must allow.
