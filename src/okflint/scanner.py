@@ -170,6 +170,67 @@ def parse_frontmatter(content: str) -> tuple[dict[str, Any] | None, str]:
         return None, content
 
 
+@beartype
+def frontmatter_block(content: str) -> str | None:
+    """Return the raw frontmatter block, delimiters included, as written.
+
+    Unlike ``parse_frontmatter``, this does not parse the block, so a
+    producer can copy it unchanged (OKF v0.3 §4: do not re-serialize
+    values you did not change).
+
+    Args:
+        content: Full file content.
+
+    Returns:
+        The block from the opening ``---`` line through the closing ``---``
+        line (with its line ending, if any), or None if the file does not
+        open with a delimited block.
+    """
+    match = _FRONTMATTER_RE.match(content)
+    return match.group(0) if match else None
+
+
+@beartype
+def has_frontmatter_block(content: str) -> bool:
+    """Return True if the file opens with a `---`-delimited frontmatter block.
+
+    Unlike ``parse_frontmatter``, this does not parse the block: it tells a
+    file with no frontmatter apart from one whose frontmatter is present but
+    does not parse as a YAML mapping (OKF v0.3 §3.2 vs §11.1).
+
+    Args:
+        content: Full file content.
+
+    Returns:
+        True if a delimited block is present, whatever it contains.
+    """
+    return frontmatter_block(content) is not None
+
+
+@beartype
+def is_dot_path(file: Path, root: Path) -> bool:
+    """Return True if a path below root has a component starting with `.`.
+
+    OKF v0.3 §3.2 rule 4: files and directories whose names start with
+    ``.`` are not part of the bundle. Only the part of the path below
+    ``root`` counts, so a root that itself sits under a dot-directory is
+    not affected.
+
+    Args:
+        file: Absolute path of the file or directory to test.
+        root: Bundle root the path belongs to.
+
+    Returns:
+        True if any component of ``file`` relative to ``root`` starts with
+        ``.``; False if ``file`` is not under ``root``.
+    """
+    try:
+        rel = file.relative_to(root)
+    except ValueError:
+        return False
+    return any(part.startswith(".") for part in rel.parts)
+
+
 def _is_excluded(file: Path, root: Path, patterns: list[str]) -> bool:
     """Return True if the file matches any exclusion pattern relative to root.
 

@@ -586,3 +586,36 @@ class TestRunAuditWithManifest:
         )
         report = run_audit(bundle, bundle)
         assert report["stats"]["split_candidates"] == 0
+
+
+class TestRunAuditDotPaths:
+    def _manifest(self, tmp_path: Path, version: str) -> Path:
+        root = tmp_path / "root"
+        root.mkdir(exist_ok=True)
+        manifest_path = tmp_path / "m.yaml"
+        manifest_path.write_text(
+            f"okf_version: '{version}'\n"
+            "base:\n"
+            "  roots:\n"
+            f"    - path: '{root.as_posix()}'\n"
+            "  reserved_files:\n"
+            "    index: index.md\n"
+            "    log: log.md\n",
+            encoding="utf-8",
+        )
+        (root / ".github").mkdir(exist_ok=True)
+        (root / ".github" / "x.md").write_text("# x\n", encoding="utf-8")
+        (root / "a.md").write_text("---\ntype: Reference\n---\n", encoding="utf-8")
+        return manifest_path
+
+    @pytest.mark.parametrize(
+        ("version", "expected"),
+        [("0.3", ["a.md"]), ("0.2", [".github/x.md", "a.md"])],
+    )
+    def test_dot_paths_skipped_only_on_03(
+        self, tmp_path: Path, version: str, expected: list[str], capsys: object
+    ) -> None:
+        manifest = load_manifest(self._manifest(tmp_path, version))
+        root = manifest.base.roots[0].path
+        report = run_audit(root, root, manifest=manifest)
+        assert sorted(f["path"] for f in report["files"]) == expected

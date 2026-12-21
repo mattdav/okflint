@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from beartype import beartype
 
-from okflint.manifest import Manifest, RootConfig
+from okflint.manifest import Manifest, RootConfig, okf_at_least
 from okflint.scanner import (
     MarkdownLink,
     WikiLink,
@@ -20,6 +20,7 @@ from okflint.scanner import (
     build_file_index,
     extract_markdown_links,
     extract_wikilinks,
+    is_dot_path,
     parse_frontmatter,
     read_markdown,
 )
@@ -271,10 +272,17 @@ def run_audit(
 
     # Collect (file, its_bundle_root) pairs across all roots, respecting exclusions
     all_md_files: list[tuple[Path, Path]] = []
+    # OKF v0.3 §3.2 rule 4: dot-paths are not part of the bundle. Only a
+    # manifest declares the version; without one the engine assumes 0.2.
+    skip_dot_paths = manifest is not None and okf_at_least(
+        manifest.resolved_okf_version, "0.3"
+    )
     for root_cfg in _bundle_roots:
         patterns = root_cfg.exclude_patterns
         for md_file in sorted(root_cfg.path.rglob("*.md")):
             if patterns and _is_excluded(md_file, root_cfg.path, patterns):
+                continue
+            if skip_dot_paths and is_dot_path(md_file, root_cfg.path):
                 continue
             if target_filter is None or md_file.is_relative_to(target_filter):
                 all_md_files.append((md_file, root_cfg.path))

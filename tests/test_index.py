@@ -339,3 +339,122 @@ class TestCmdIndex:
 
         assert _cmd_index(args) == 0
         assert "Warning:" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# Root index frontmatter is kept (OKF v0.3 §8.1); dot-paths skipped on 0.3
+# ---------------------------------------------------------------------------
+
+
+def _versioned_manifest(tmp_path: Path, version: str) -> tuple[Path, Path]:
+    root = tmp_path / "root"
+    root.mkdir(exist_ok=True)
+    manifest_path = tmp_path / "m.yaml"
+    manifest_path.write_text(
+        f"okf_version: '{version}'\n"
+        "base:\n"
+        "  roots:\n"
+        f"    - path: '{root.as_posix()}'\n"
+        "  reserved_files:\n"
+        "    index: index.md\n"
+        "    log: log.md\n",
+        encoding="utf-8",
+    )
+    return manifest_path, root
+
+
+_ROOT_HEADER = (
+    "---\n"
+    'okf_version: "0.3"\n'
+    "title: Acme   # spacing and comment kept as written\n"
+    "license: CC-BY-4.0\n"
+    "x-acme-owner: team:data\n"
+    "---\n"
+)
+
+
+class TestRootIndexFrontmatterKept:
+    def test_root_header_kept_verbatim(self, tmp_path: Path) -> None:
+        manifest_path, root = _versioned_manifest(tmp_path, "0.3")
+        (root / "index.md").write_text(_ROOT_HEADER + "# Old body\n", encoding="utf-8")
+        (root / "a.md").write_text("---\ntype: X\ntitle: A\n---\n", encoding="utf-8")
+
+        content = generate_indexes(load_manifest(manifest_path))[root / "index.md"]
+
+        assert content == _ROOT_HEADER + "\n- [A](a.md)\n"
+
+    def test_okf_version_header_kept_on_02(self, tmp_path: Path) -> None:
+        manifest_path, root = _versioned_manifest(tmp_path, "0.2")
+        header = "---\nokf_version: '0.2'\n---\n"
+        (root / "index.md").write_text(header + "# Old\n", encoding="utf-8")
+        (root / "a.md").write_text("---\ntype: X\n---\n", encoding="utf-8")
+
+        content = generate_indexes(load_manifest(manifest_path))[root / "index.md"]
+
+        assert content.startswith(header)
+
+    def test_subfolder_header_not_kept(self, tmp_path: Path) -> None:
+        manifest_path, root = _versioned_manifest(tmp_path, "0.3")
+        (root / "sub").mkdir()
+        (root / "sub" / "index.md").write_text(
+            "---\ntitle: Sub\n---\n# Old\n", encoding="utf-8"
+        )
+        (root / "sub" / "b.md").write_text("---\ntype: X\n---\n", encoding="utf-8")
+
+        content = generate_indexes(load_manifest(manifest_path))[
+            root / "sub" / "index.md"
+        ]
+
+        assert not content.startswith("---")
+
+    def test_apply_keeps_header_and_is_stable(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        manifest_path, root = _versioned_manifest(tmp_path, "0.3")
+        (root / "index.md").write_text(_ROOT_HEADER, encoding="utf-8")
+        (root / "a.md").write_text("---\ntype: X\ntitle: A\n---\n", encoding="utf-8")
+        args = build_parser().parse_args(
+            ["index", "--manifest", str(manifest_path), "--apply"]
+        )
+
+        assert _cmd_index(args) == 0
+        written = (root / "index.md").read_text(encoding="utf-8")
+        assert written.startswith(_ROOT_HEADER)
+
+        assert _cmd_index(args) == 0
+        assert "index.md up to date" in capsys.readouterr().out
+        assert (root / "index.md").read_text(encoding="utf-8") == written
+
+    def test_kept_header_passes_r001_on_03(self, tmp_path: Path) -> None:
+        manifest_path, root = _versioned_manifest(tmp_path, "0.3")
+        (root / "index.md").write_text(_ROOT_HEADER, encoding="utf-8")
+        (root / "a.md").write_text("---\ntype: X\n---\n", encoding="utf-8")
+        for path, content in generate_indexes(load_manifest(manifest_path)).items():
+            path.write_text(content, encoding="utf-8")
+
+        diags, code = run_validate(manifest_path, [root])
+
+        assert "R001" not in {d.code for d in diags}
+        assert code == 0
+
+
+class TestIndexDotPaths:
+    def _bundle(self, tmp_path: Path, version: str) -> tuple[Path, Path]:
+        manifest_path, root = _versioned_manifest(tmp_path, version)
+        (root / ".github").mkdir()
+        (root / ".github" / "x.md").write_text("# x\n", encoding="utf-8")
+        (root / ".hidden.md").write_text("---\ntype: X\n---\n", encoding="utf-8")
+        (root / "a.md").write_text("---\ntype: X\n---\n", encoding="utf-8")
+        return manifest_path, root
+
+    def test_dot_paths_not_indexed_on_03(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.3")
+        indexes = generate_indexes(load_manifest(manifest_path))
+        assert set(indexes) == {root / "index.md"}
+        assert indexes[root / "index.md"] == "- [a](a.md)\n"
+
+    def test_dot_paths_indexed_on_02(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.2")
+        indexes = generate_indexes(load_manifest(manifest_path))
+        assert root / ".github" / "index.md" in indexes
+        assert ".hidden.md" in indexes[root / "index.md"]

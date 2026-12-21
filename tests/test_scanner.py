@@ -10,6 +10,9 @@ from okflint.scanner import (
     extract_headers,
     extract_markdown_links,
     extract_wikilinks,
+    frontmatter_block,
+    has_frontmatter_block,
+    is_dot_path,
     parse_frontmatter,
 )
 
@@ -466,3 +469,44 @@ class TestExtractHeaders:
         headers = extract_headers(blanked)
         assert len(headers) == 1
         assert headers[0].text == "RealHeader"
+
+
+# ---------------------------------------------------------------------------
+# frontmatter_block / has_frontmatter_block / is_dot_path
+# ---------------------------------------------------------------------------
+
+
+class TestFrontmatterBlock:
+    def test_returns_block_as_written(self) -> None:
+        content = '---\nokf_version: "0.3"  # keep me\ntitle: A\n---\n# Body\n'
+        assert (
+            frontmatter_block(content)
+            == '---\nokf_version: "0.3"  # keep me\ntitle: A\n---\n'
+        )
+
+    def test_returns_unparsable_block(self) -> None:
+        content = "---\ntitle: [unclosed\n---\n"
+        assert frontmatter_block(content) == content
+        assert has_frontmatter_block(content)
+
+    def test_none_without_block(self) -> None:
+        assert frontmatter_block("# Body\n") is None
+        assert not has_frontmatter_block("# Body\n")
+
+
+class TestIsDotPath:
+    def test_file_in_dot_directory(self, tmp_path: Path) -> None:
+        assert is_dot_path(tmp_path / ".github" / "x.md", tmp_path)
+
+    def test_dot_file(self, tmp_path: Path) -> None:
+        assert is_dot_path(tmp_path / "sub" / ".draft.md", tmp_path)
+
+    def test_regular_file(self, tmp_path: Path) -> None:
+        assert not is_dot_path(tmp_path / "sub" / "x.md", tmp_path)
+
+    def test_root_under_dot_directory_does_not_count(self, tmp_path: Path) -> None:
+        root = tmp_path / ".config" / "kb"
+        assert not is_dot_path(root / "x.md", root)
+
+    def test_path_outside_root(self, tmp_path: Path) -> None:
+        assert not is_dot_path(tmp_path / ".x.md", tmp_path / "kb")

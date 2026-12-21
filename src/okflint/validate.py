@@ -19,6 +19,7 @@ from okflint.manifest import (
     SplitConfig,
     TypeConfig,
     load_manifest,
+    okf_at_least,
 )
 from okflint.scanner import (
     MarkdownLink,
@@ -29,6 +30,8 @@ from okflint.scanner import (
     extract_headers,
     extract_markdown_links,
     extract_wikilinks,
+    has_frontmatter_block,
+    is_dot_path,
     parse_frontmatter,
     read_markdown,
 )
@@ -106,6 +109,11 @@ def _to_utc_instant(val: str) -> datetime | None:
 # `process:<id>`. Existence of the designated identity is never verified.
 _ACTOR_RE = re.compile(r"^(?:human:\S+|process:\S+|[^\s/:]+/[^\s/:]+)$")
 
+# Actor convention from OKF v0.3 §7: `<producer>/<version>`, or any
+# `<scheme>:<id>` (`human:`, `team:`, `process:` are defined; consumers MUST
+# accept other schemes).
+_ACTOR_V03_RE = re.compile(r"^(?:[A-Za-z][A-Za-z0-9+.-]*:\S+|[^\s/:]+/[^\s/:]+)$")
+
 # SPEC-002 §5.4's default `status` vocabulary (a SHOULD, not among §11's three
 # MUSTs) — overridden by a profile's `status_values` for the concept's type.
 _DEFAULT_STATUS_VALUES = frozenset({"draft", "stable", "deprecated"})
@@ -166,12 +174,27 @@ def undecodable_diagnostic(path: str) -> Diagnostic:
     )
 
 
+def _has_type(frontmatter: dict[str, Any]) -> bool:
+    """Return True if a frontmatter carries a non-empty `type`.
+
+    Args:
+        frontmatter: Parsed frontmatter.
+
+    Returns:
+        False when `type` is absent, null or blank.
+    """
+    value = frontmatter.get("type")
+    return value is not None and str(value).strip() != ""
+
+
 @beartype
 def check_core_concept(
     path: str,
     frontmatter: dict[str, Any] | None,
     *,
     okf_version: str = "0.2",
+    frontmatter_present: bool | None = None,
+    untyped_level: Literal["off", "warn", "error"] = "warn",
 ) -> list[Diagnostic]:
     """Check OKF core rules on a concept file.
 
@@ -181,41 +204,90 @@ def check_core_concept(
         okf_version: Resolved OKF version driving the base (see
             ``Manifest.resolved_okf_version``). Defaults to ``"0.2"``,
             matching the engine's default when no manifest is loaded
-            (SPEC-002 §1). F003/F004/F005 only fire when this is ``"0.2"``:
-            a base declaring ``"0.1"`` must be validated exactly as before
+            (SPEC-002 §1). F003/F004/F005 fire from ``"0.2"`` on: a base
+            declaring ``"0.1"`` must be validated exactly as before
             v0.2 support was added.
+        frontmatter_present: Whether the file opens with a delimited
+            frontmatter block (see ``scanner.has_frontmatter_block``). Only
+            read from OKF 0.3 on, when ``frontmatter`` is None, to tell a
+            file without frontmatter from one whose frontmatter does not
+            parse. None (unknown) is read as present, so a caller that does
+            not say gets the stricter verdict.
+        untyped_level: From OKF 0.3 on, the level (``hygiene.untyped_markdown``)
+            for a file without frontmatter (F001) or without `type` (F002).
+            Such a file is not a concept and does not break conformance
+            (OKF v0.3 §3.2). Ignored before 0.3, where both are errors.
 
     Returns:
-        List of Diagnostic (F001, F002, and — on v0.2 — F003, F004, F005).
+        List of Diagnostic (F001, F002, and — from v0.2 — F003, F004, F005).
     """
     diags: list[Diagnostic] = []
+    lenient = okf_at_least(okf_version, "0.3")
+    untyped_severity: Literal["warning", "error"] = (
+        "error" if untyped_level == "error" else "warning"
+    )
 
     # F001: frontmatter absent or unparsable
     if frontmatter is None:
-        diags.append(
-            Diagnostic(
-                code="F001",
-                tier="core",
-                severity="error",
-                file=path,
-                message="frontmatter absent or unparsable",
+        if not lenient:
+            diags.append(
+                Diagnostic(
+                    code="F001",
+                    tier="core",
+                    severity="error",
+                    file=path,
+                    message="frontmatter absent or unparsable",
+                )
             )
-        )
+        elif frontmatter_present is False:
+            if untyped_level != "off":
+                diags.append(
+                    Diagnostic(
+                        code="F001",
+                        tier="core",
+                        severity=untyped_severity,
+                        file=path,
+                        message="frontmatter absent: not an OKF concept",
+                    )
+                )
+        else:
+            diags.append(
+                Diagnostic(
+                    code="F001",
+                    tier="core",
+                    severity="error",
+                    file=path,
+                    message="frontmatter does not parse as a YAML mapping",
+                )
+            )
         return diags  # F002-F005 impossible without frontmatter
 
     # F002: type field absent or empty
-    if "type" not in frontmatter or str(frontmatter["type"]).strip() == "":
-        diags.append(
-            Diagnostic(
-                code="F002",
-                tier="core",
-                severity="error",
-                file=path,
-                message="`type` field absent or empty",
+    if not _has_type(frontmatter):
+        if not lenient:
+            diags.append(
+                Diagnostic(
+                    code="F002",
+                    tier="core",
+                    severity="error",
+                    file=path,
+                    message="`type` field absent or empty",
+                )
             )
-        )
+        elif untyped_level != "off":
+            diags.append(
+                Diagnostic(
+                    code="F002",
+                    tier="core",
+                    severity=untyped_severity,
+                    file=path,
+                    message="`type` field absent or empty: not an OKF concept",
+                )
+            )
+        if lenient:
+            return diags  # not a concept: F003-F005 do not apply
 
-    if okf_version != "0.2":
+    if not okf_at_least(okf_version, "0.2"):
         return diags
 
     # F003: `generated` present without `generated.by` (SPEC-002 §3a)
@@ -286,19 +358,49 @@ def check_core_reserved_index(
     path: str,
     content: str,
     is_root_index: bool,
+    *,
+    okf_version: str = "0.2",
 ) -> list[Diagnostic]:
     """Check R001 rule on an index.md file.
+
+    Before OKF 0.3, only a root index may carry frontmatter, and only the
+    `okf_version` key. From 0.3 on (§8.1), a root index may carry any keys
+    (`okf_version`, `title`, `description`, `license`, extension keys), but
+    its frontmatter must parse as a YAML mapping; a subfolder index still
+    has no frontmatter.
 
     Args:
         path: Relative file path.
         content: Raw file content.
         is_root_index: True if the file is at a root's directory level.
+        okf_version: Resolved OKF version driving the base. Defaults to
+            ``"0.2"``.
 
     Returns:
         List of Diagnostic (R001).
     """
     diags: list[Diagnostic] = []
     fm, _ = parse_frontmatter(content)
+
+    if okf_at_least(okf_version, "0.3"):
+        if not has_frontmatter_block(content):
+            return diags  # no frontmatter → conformant
+        if not is_root_index:
+            message = "frontmatter forbidden in a subfolder index.md"
+        elif fm is None:
+            message = "root index.md frontmatter does not parse as a YAML mapping"
+        else:
+            return diags  # §8.1: any keys allowed at root
+        diags.append(
+            Diagnostic(
+                code="R001",
+                tier="core",
+                severity="error",
+                file=path,
+                message=message,
+            )
+        )
+        return diags
 
     if fm is None:
         return diags  # no frontmatter → conformant
@@ -328,17 +430,32 @@ def check_core_reserved_index(
 def check_core_reserved_log(
     path: str,
     content: str,
+    *,
+    okf_version: str = "0.2",
 ) -> list[Diagnostic]:
     """Check R002 rule on a log.md file.
 
     Args:
         path: Relative file path.
         content: Raw file content.
+        okf_version: Resolved OKF version driving the base. Defaults to
+            ``"0.2"``. From ``"0.3"`` on, frontmatter in log.md is also an
+            error (OKF v0.3 §9: `log.md` has no frontmatter).
 
     Returns:
         List of Diagnostic (R002).
     """
     diags: list[Diagnostic] = []
+    if okf_at_least(okf_version, "0.3") and has_frontmatter_block(content):
+        diags.append(
+            Diagnostic(
+                code="R002",
+                tier="core",
+                severity="error",
+                file=path,
+                message="frontmatter forbidden in log.md",
+            )
+        )
     _, body = parse_frontmatter(content)
     safe_body = blank_code_spans(body)
     headers = extract_headers(safe_body)
@@ -366,6 +483,7 @@ def dispatch_reserved_file(
     *,
     reserved_files: dict[str, str],
     is_root: bool,
+    okf_version: str = "0.2",
 ) -> list[Diagnostic] | None:
     """Route a file to its reserved-file check, or signal it is a concept file.
 
@@ -386,6 +504,8 @@ def dispatch_reserved_file(
         is_root: True if the file sits directly under the applicable root
             (manifest root, or bundle root when there is no manifest). Only
             affects R001's root exemption for `okf_version`.
+        okf_version: Resolved OKF version driving the base. Defaults to
+            ``"0.2"``, the engine's default when no manifest is loaded.
 
     Returns:
         Diagnostics from R001/R002 if the file is reserved (possibly empty
@@ -396,10 +516,12 @@ def dispatch_reserved_file(
     reserved_log = reserved_files.get("log", "log.md")
 
     if file_path.name == reserved_idx:
-        return check_core_reserved_index(path, content, is_root)
+        return check_core_reserved_index(
+            path, content, is_root, okf_version=okf_version
+        )
 
     if file_path.name == reserved_log:
-        return check_core_reserved_log(path, content)
+        return check_core_reserved_log(path, content, okf_version=okf_version)
 
     return None
 
@@ -671,6 +793,8 @@ def _check_s207_attested_computation(
     frontmatter: dict[str, Any],
     safe_body: str,
     severity: Literal["warning", "error"],
+    *,
+    required_optional: bool = False,
 ) -> list[Diagnostic]:
     """Check the `Attested Computation` contract shape (S207).
 
@@ -679,6 +803,9 @@ def _check_s207_attested_computation(
         frontmatter: Parsed frontmatter of an `Attested Computation` concept.
         safe_body: Markdown body with code spans/fences blanked.
         severity: Severity to attach to each diagnostic (warning | error).
+        required_optional: True from OKF v0.3 on, where a `parameters`
+            entry needs only `name` and `type` (`required` defaults to
+            `false`, §10.2).
 
     Returns:
         List of Diagnostic (S207).
@@ -687,9 +814,11 @@ def _check_s207_attested_computation(
 
     parameters = frontmatter.get("parameters")
     if parameters is not None:
+        entry_keys = (
+            {"name", "type"} if required_optional else {"name", "type", "required"}
+        )
         valid = isinstance(parameters, list) and all(
-            isinstance(p, dict) and {"name", "type", "required"} <= set(p.keys())
-            for p in parameters
+            isinstance(p, dict) and entry_keys <= set(p.keys()) for p in parameters
         )
         if not valid:
             diags.append(
@@ -797,18 +926,22 @@ def check_hygiene_okf_v02_shapes(
             to avoid double-reporting `stale_after` when it is already
             covered by S102.
         okf_version: Resolved OKF version driving the base. Defaults to
-            `"0.2"`. S203-S207 only fire when this is `"0.2"`: a base
-            declaring `"0.1"` must be validated exactly as before v0.2
-            support was added.
+            `"0.2"`. S203-S207 fire from `"0.2"` on: a base declaring
+            `"0.1"` must be validated exactly as before v0.2 support was
+            added. From `"0.3"` on, S206 accepts any `<scheme>:<id>` actor
+            and S207 no longer requires `required` in `parameters` entries
+            (OKF v0.3 §7, §10.2).
 
     Returns:
         List of Diagnostic (S203, S204, S205, S206, S207, S210).
     """
-    if level == "off" or okf_version != "0.2":
+    if level == "off" or not okf_at_least(okf_version, "0.2"):
         return []
 
     severity: Literal["warning", "error"] = "warning" if level == "warn" else "error"
     date_fields = date_fields or []
+    is_v03 = okf_at_least(okf_version, "0.3")
+    actor_re = _ACTOR_V03_RE if is_v03 else _ACTOR_RE
     diags: list[Diagnostic] = []
 
     # S203 — status outside draft|stable|deprecated
@@ -886,7 +1019,7 @@ def check_hygiene_okf_v02_shapes(
     # S206 — generated.by / verified[].by outside the actor convention
     if isinstance(generated, dict) and generated.get("by"):
         val = str(generated["by"])
-        if not _ACTOR_RE.match(val):
+        if not actor_re.match(val):
             diags.append(
                 Diagnostic(
                     code="S206",
@@ -899,7 +1032,7 @@ def check_hygiene_okf_v02_shapes(
     for entry in _verified_entries(frontmatter.get("verified")):
         if entry.get("by"):
             val = str(entry["by"])
-            if not _ACTOR_RE.match(val):
+            if not actor_re.match(val):
                 diags.append(
                     Diagnostic(
                         code="S206",
@@ -913,7 +1046,9 @@ def check_hygiene_okf_v02_shapes(
     # S207 — Attested Computation contract shape
     if str(frontmatter.get("type", "")).strip() == _ATTESTED_COMPUTATION_TYPE:
         diags.extend(
-            _check_s207_attested_computation(path, frontmatter, safe_body, severity)
+            _check_s207_attested_computation(
+                path, frontmatter, safe_body, severity, required_optional=is_v03
+            )
         )
 
     # S210 — generated / verified present but not a structure (e.g. a JSON
@@ -964,7 +1099,10 @@ def check_hygiene_legacy_forms(
     type_cfg: TypeConfig | None = None,
     date_fields: list[str] | None = None,
 ) -> list[Diagnostic]:
-    """Check for residual OKF v0.1 forms in a v0.2 base (S208).
+    """Check for residual OKF v0.1 forms in a v0.2+ base (S208).
+
+    From OKF 0.3 on, a bare date is a valid timestamp (§5) and is no longer
+    reported; `timestamp` and `# Citations` still are.
 
     Args:
         path: Relative file path.
@@ -984,8 +1122,11 @@ def check_hygiene_legacy_forms(
     Returns:
         List of Diagnostic (S208).
     """
-    if level == "off" or declared_okf_version != "0.2":
+    if level == "off" or not okf_at_least(declared_okf_version, "0.2"):
         return []
+    # OKF v0.3 §5 makes a bare date a valid timestamp again (the start of
+    # that day in UTC): it is no longer a legacy form.
+    bare_date_is_legacy = not okf_at_least(declared_okf_version, "0.3")
 
     severity: Literal["warning", "error"] = "warning" if level == "warn" else "error"
     diags: list[Diagnostic] = []
@@ -1007,7 +1148,7 @@ def check_hygiene_legacy_forms(
     for label, raw in _timestamp_keys(frontmatter):
         if label == "stale_after" and label in (date_fields or []):
             continue
-        if raw and _classify_timestamp(str(raw)) == "date":
+        if bare_date_is_legacy and raw and _classify_timestamp(str(raw)) == "date":
             diags.append(
                 Diagnostic(
                     code="S208",
@@ -1058,8 +1199,8 @@ def check_hygiene_stale_content(
         level: Control level (off | warn | error), from
             `hygiene.stale_content`.
         okf_version: Resolved OKF version driving the base. Defaults to
-            `"0.2"`. S209 only fires when this is `"0.2"`, consistent with
-            the rest of the OKF v0.2 shape family.
+            `"0.2"`. S209 fires from `"0.2"` on, consistent with the rest
+            of the OKF v0.2 shape family.
         evaluation_date: Date or date-time to evaluate staleness against
             (a date is the start of that day in UTC, a naive date-time is
             read as UTC). Defaults to the current instant in UTC when
@@ -1069,7 +1210,7 @@ def check_hygiene_stale_content(
     Returns:
         List of Diagnostic (S209).
     """
-    if level == "off" or okf_version != "0.2":
+    if level == "off" or not okf_at_least(okf_version, "0.2"):
         return []
 
     stale_after = frontmatter.get("stale_after")
@@ -1330,6 +1471,7 @@ def validate_file(
         content,
         reserved_files=manifest.base.reserved_files,
         is_root=is_root,
+        okf_version=manifest.resolved_okf_version,
     )
     if reserved_diags is not None:
         return reserved_diags
@@ -1339,15 +1481,24 @@ def validate_file(
     diagnostics: list[Diagnostic] = []
 
     # OKF core
-    core_diags = check_core_concept(rel, fm, okf_version=manifest.resolved_okf_version)
+    core_diags = check_core_concept(
+        rel,
+        fm,
+        okf_version=manifest.resolved_okf_version,
+        frontmatter_present=has_frontmatter_block(content),
+        untyped_level=(
+            manifest.hygiene.untyped_markdown
+            if manifest.hygiene is not None
+            else "warn"
+        ),
+    )
     diagnostics.extend(core_diags)
 
-    # If F001 or F002 → skip subsequent stages
-    if any(d.code in ("F001", "F002") for d in core_diags):
+    # No frontmatter or no `type` → not a concept: skip subsequent stages.
+    # Before OKF 0.3 this is exactly when F001/F002 fire; from 0.3 on the
+    # file is skipped even when `hygiene.untyped_markdown` is off.
+    if fm is None or not _has_type(fm):
         return diagnostics
-
-    # fm is necessarily non-None here (F001 did not fire)
-    assert fm is not None
 
     safe_body = blank_code_spans(body)
     wikilinks = extract_wikilinks(safe_body, base_index)
@@ -1492,6 +1643,9 @@ def run_validate(
     )
 
     all_diagnostics: list[Diagnostic] = []
+    # OKF v0.3 §3.2 rule 4: files and directories whose names start with `.`
+    # are not part of the bundle — including when named explicitly.
+    skip_dot_paths = okf_at_least(manifest.resolved_okf_version, "0.3")
 
     for target in targets:
         if target.is_dir():
@@ -1517,6 +1671,12 @@ def run_validate(
             md_files = [target]
 
         for md_file in md_files:
+            if skip_dot_paths:
+                file_root = next(
+                    (r for r in _root_paths if md_file.is_relative_to(r)), None
+                )
+                if file_root is not None and is_dot_path(md_file, file_root):
+                    continue  # OKF v0.3 §3.2: not part of the bundle
             all_diagnostics.extend(validate_file(md_file, manifest, _base_index))
 
     # Reserved hygiene (global check on roots)

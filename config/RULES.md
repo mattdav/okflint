@@ -1,14 +1,18 @@
 ---
 type: ProjectStandards
 project: okflint
-updated: 2026-08-29
+updated: 2026-12-07
 tags: [lint, rules]
 ---
 
 
 # okflint rules
 
-`okflint` verifies that a documentary base conforms to [OKF v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) **and** to the framework the base has itself declared in its manifest.
+`okflint` verifies that a documentary base conforms to OKF ([v0.3](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md), [v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) or v0.1, as the manifest's `okf_version` declares; `0.2` when unset) **and** to the framework the base has itself declared in its manifest.
+
+Rules that a revision introduced fire on that revision **and every later
+one**: "`"0.2"` or later" below includes `"0.3"`. Behaviour specific to OKF
+v0.3 is described under each rule.
 
 This document lists all check points, their code, their severity, and how to fix each case.
 
@@ -50,9 +54,15 @@ exhaustively what the bundle uses, and `okflint` holds it to that commitment
 Always active. Hardcoded. Corresponds word-for-word to the OKF v0.2 conformance
 clause (§11) and to the structural constraints of reserved files (§8, §9, §11).
 
+**Which files are checked.** Every `.md` file under a root, minus
+`exclude_patterns`. On a base declaring `"0.3"`, files and directories whose
+names start with `.` (`.github/`, `.draft.md`) are not part of the bundle
+(OKF v0.3 §3.2 rule 4) and are skipped by every rule — also when passed to
+`okflint validate` by name — and by `okflint audit` and `okflint index`.
+
 ### `F001` — Frontmatter absent or unparsable
 
-**Severity**: error · **Source**: OKF §11.1
+**Severity**: error (OKF ≤ 0.2; on 0.3, see below) · **Source**: OKF §11.1
 
 Every non-reserved `.md` file must begin with a YAML frontmatter block delimited
 by `---`, and that block must be parsable YAML. Dates and datetimes are kept as
@@ -78,6 +88,15 @@ type: Reference
 
 **Fix**: add a valid frontmatter block at the top of the file.
 
+**OKF v0.3** (§3.2, §11.1): a `.md` file without frontmatter is not a
+concept and does not break conformance; validators should warn. On a base
+declaring `"0.3"`, a **missing** frontmatter block is therefore reported at
+the level of `hygiene.untyped_markdown` (`warn` by default; `error` restores
+the ≤ 0.2 behaviour; `off` silences it). Frontmatter that is **present but
+does not parse as a YAML mapping** is always an error. A file without
+frontmatter is skipped by every later stage, whatever the level. The key
+has no effect before 0.3.
+
 ### `F002` — `type` field absent or empty
 
 **Severity**: error · **Source**: OKF §11.2
@@ -101,6 +120,12 @@ title: My concept
 **Fix**: set a descriptive `type`. OKF imposes no particular value; if a profile
 is declared, see `F101`.
 
+**OKF v0.3** (§3.2): a file without `type` is not a concept. On a base
+declaring `"0.3"`, `F002` is reported at the level of
+`hygiene.untyped_markdown` (`warn` by default), exactly like a missing
+frontmatter block (see `F001`), and the file is skipped by every later stage
+(`F003`-`F005`, profile, hygiene).
+
 ### `F003` — `generated` present without `generated.by`
 
 **Severity**: error · **Source**: OKF v0.2, [SPEC-002](../docs/specs/SPEC-002_okf-v0.2.md) §3a
@@ -109,7 +134,7 @@ Optional families are never a defect when absent (OKF v0.2 conformance clause,
 §11). But when a concept *does* carry a `generated` block, the spec makes
 `generated.by` REQUIRED inside it — so a `generated` block without a `by` is a
 structural violation, not a missing option. Only fires on a base whose
-resolved `okf_version` is `"0.2"`; a base declaring `"0.1"` is validated
+resolved `okf_version` is `"0.2"` or later; a base declaring `"0.1"` is validated
 exactly as before v0.2 support existed.
 
 ```yaml
@@ -138,7 +163,7 @@ generated:
 Same principle as `F003`: `sources` is optional, but a present `sources` MUST
 be a list of mappings, and each entry MUST carry `resource`. A `sources`
 value that is not a list of mappings also triggers this code. Only fires on a
-base whose resolved `okf_version` is `"0.2"`.
+base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ F004: entry without resource
@@ -170,7 +195,7 @@ itself, not through a manifest — hardcoded in the engine exactly like
 applies with or without a manifest loaded, and creates no exemption to
 `F101`/`F201`: a manifest that declares `Attested Computation` still must
 declare it exhaustively, and okflint still enforces its own schema on top.
-Only fires on a base whose resolved `okf_version` is `"0.2"`.
+Only fires on a base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ F005: Attested Computation without runtime
@@ -194,6 +219,12 @@ runtime: dbt/1.8
 An `index.md` contains no frontmatter, with one exception: the `index.md` at
 the bundle root may carry `okf_version` (and nothing else).
 
+**OKF v0.3** (§8, §8.1): the root `index.md` may carry bundle metadata —
+`okf_version`, `title`, `description`, `license` and extension keys. Since
+consumers must not reject unknown keys (§4.1), any key is accepted there on
+a base declaring `"0.3"`; the block must still parse as a YAML mapping. A
+subfolder `index.md` still has no frontmatter.
+
 ```yaml
 # ❌ R001: full frontmatter in an index.md
 ---
@@ -207,14 +238,28 @@ okf_version: "0.1"
 ---
 ```
 
+```yaml
+# ✅ OKF v0.3: bundle metadata in the root index.md
+---
+okf_version: "0.3"
+title: Acme retail analytics
+description: Tables, metrics, and sanctioned computations for Acme retail.
+license: CC-BY-4.0
+x-acme-owner: team:data
+---
+```
+
 **Fix**: remove the frontmatter from `index.md`, or reduce it to
-`okf_version` if it is the root index.
+`okf_version` if it is the root index (on 0.3: keep it only in the root
+index).
 
 ### `R002` — Non-ISO date heading in `log.md`
 
 **Severity**: error · **Source**: OKF §9
 
 In a `log.md`, date headings must be in ISO 8601 `YYYY-MM-DD` format.
+On a base declaring `"0.3"`, frontmatter in a `log.md` is also an `R002`
+error (OKF v0.3 §9: "`log.md` has no frontmatter").
 
 ```markdown
 <!-- ❌ R002 -->
@@ -410,7 +455,7 @@ MUSTs), not a structural requirement. It only fires when `status` is present.
 **Never fires** if the manifest declares a `status_values` controlled
 vocabulary for the concept's type (`F105`, Stage 2): the producer's profile
 overrides the spec's default. Only fires on a base whose resolved
-`okf_version` is `"0.2"`.
+`okf_version` is `"0.2"` or later.
 
 Overriding the vocabulary via `status_values` costs **portability, not
 conformance**: a third-party consumer knows what to do with `deprecated`,
@@ -447,10 +492,12 @@ present, must be an ISO 8601 date-time with an explicit offset
 (`2026-01-01T00:00:00Z`, `…+02:00`; a space instead of `T` is accepted). A
 date-time without offset, or any other malformed value, triggers `S204`.
 A bare date (`2026-01-01`) is a pre-amendment form: it does not trigger
-`S204` and is reported by `S208` instead. Does not double-report
+`S204` and is reported by `S208` instead (from OKF v0.3, §5, a bare date
+is a valid timestamp meaning the start of that day in UTC, and `S208` no
+longer reports it). Does not double-report
 `stale_after` if it is already listed in `profile.date_fields` (already
 covered by `S102`). Only fires on a base whose resolved `okf_version` is
-`"0.2"`.
+`"0.2"` or later.
 
 ```yaml
 # ❌ S204
@@ -475,7 +522,13 @@ must carry a full ISO 8601 date-time with an explicit offset (a date alone,
 or a date-time without offset, does not qualify; a space instead of `T` is
 accepted). `verified`
 may be a bare mapping (see below) — its single entry is checked the same way.
-Only fires on a base whose resolved `okf_version` is `"0.2"`.
+Only fires on a base whose resolved `okf_version` is `"0.2"` or later.
+
+On OKF v0.3 a bare date is a valid timestamp for every key (§5), but the
+spec still says producers SHOULD use the date-time form for these two keys,
+because consumers compare them to decide whether a verification is current
+(§5.3). `S205` therefore keeps flagging a bare date here on 0.3, as a
+warning.
 
 ```yaml
 # ❌ S205
@@ -506,7 +559,10 @@ generated:
 forms ([SPEC-002](../docs/specs/SPEC-002_okf-v0.2.md) §4):
 `<producer>/<version>`, `human:<id>`, `process:<id>`. `okflint` never verifies
 that the designated identity actually exists — only the shape. Only fires on
-a base whose resolved `okf_version` is `"0.2"`.
+a base whose resolved `okf_version` is `"0.2"` or later.
+
+On OKF v0.3 (§7), any `<scheme>:<id>` form is accepted (`team:finance-fpa`,
+or a scheme OKF does not define), since consumers must accept other schemes.
 
 ```yaml
 # ❌ S206
@@ -535,13 +591,15 @@ generated:
 
 On an `Attested Computation` concept ([SPEC-002](../docs/specs/SPEC-002_okf-v0.2.md)
 §7 — beyond `runtime`, which is `F005`, core): `parameters`, if present,
-should be a list of `{name, type, required}` entries; `executor`, if present,
+should be a list of `{name, type, required}` entries (on OKF v0.3, §10.2,
+`required` is optional and defaults to `false`, so `{name, type}` is
+enough); `executor`, if present,
 should carry `resource` and `receipt`; `attester`, if present, should carry
 `resource`; and the computation itself must be provided by **exactly one** of
 a `computation` field or a `# Computation` body block — both present or
 neither is flagged. `okflint` never requires the paths referenced (`computation`,
 `executor.resource`, `attester.resource`) to resolve to an existing file. Only
-fires on a base whose resolved `okf_version` is `"0.2"`.
+fires on a base whose resolved `okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ S207: both a field and a body block
@@ -567,11 +625,12 @@ Flags OKF v0.1 forms that v0.2 superseded ([SPEC-002](../docs/specs/SPEC-002_okf
 body heading used instead of the `sources` field, and a bare date in
 `stale_after`, `sources[].last_modified` or `usage_window.from`/`to` (the
 amended §5 requires a date-time with offset; see `S204`). The bare-date
-check is skipped for a `stale_after` listed in `profile.date_fields`. The `timestamp` check is
+check is skipped for a `stale_after` listed in `profile.date_fields`, and on
+a base declaring `"0.3"`, where a bare date is valid again (OKF v0.3 §5). The `timestamp` check is
 neutralised if `timestamp` is declared (`required` or `optional`) in the
 concept's profile type — a producer may legitimately keep the field under a
 different meaning. The `# Citations` check has no such override. Only fires
-on a base whose **declared** `okf_version` is exactly `"0.2"` — unlike the
+on a base whose **declared** `okf_version` is `"0.2"` or later — unlike the
 rest of the v0.2 shape family, this does *not* use the resolved version: a
 base with no manifest, or no declared version, resolves to `"0.2"` but must
 stay silent here, since it predates v0.2 support and never used these forms
@@ -614,7 +673,7 @@ date-time with offset is converted. The evaluation instant is recorded in
 the diagnostic message so the verdict stays reproducible after the fact.
 Malformed or offset-less `stale_after` values are left to
 `S204`/`S102`, not re-reported here. Only fires on a base whose resolved
-`okf_version` is `"0.2"`.
+`okf_version` is `"0.2"` or later.
 
 ```yaml
 # ❌ S209 (if evaluated on or after 2026-06-01)
@@ -638,7 +697,7 @@ a mapping or a list of mappings ([SPEC-002](../docs/specs/SPEC-002_okf-v0.2.md)
 is stored as text: the `by`/`at` checks (`S205`, `S206`) never see it. Only a
 value that is **present but of an invalid shape** is flagged; an absent
 optional field never is. Only fires on a base whose resolved `okf_version` is
-`"0.2"`.
+`"0.2"` or later.
 
 ```yaml
 # ❌ S210: a JSON string, not a mapping
@@ -657,13 +716,13 @@ verified: '{"by": "human:matthieu", "at": "2026-10-02"}'
 
 | Code | Stage | Severity | Summary |
 | --- | --- | --- | --- |
-| `F001` | OKF core | error | frontmatter absent/unparsable |
-| `F002` | OKF core | error | `type` absent or empty |
+| `F001` | OKF core | error (0.3: absent → `untyped_markdown`, warn by default) | frontmatter absent/unparsable |
+| `F002` | OKF core | error (0.3: `untyped_markdown`, warn by default) | `type` absent or empty |
 | `F003` | OKF core | error | `generated` present without `generated.by` (v0.2) |
 | `F004` | OKF core | error | `sources` entry without `resource` (v0.2) |
 | `F005` | OKF core | error | `Attested Computation` without `runtime` (v0.2) |
-| `R001` | OKF core | error | frontmatter forbidden in `index.md` |
-| `R002` | OKF core | error | non-ISO date in `log.md` |
+| `R001` | OKF core | error | frontmatter forbidden in `index.md` (0.3: any keys in the root index) |
+| `R002` | OKF core | error | non-ISO date in `log.md` (0.3: also frontmatter in `log.md`) |
 | `F101` | Profile | error | `type` not in declared types |
 | `F102` | Profile | error | missing required field |
 | `F105` | Profile | error | value outside controlled vocabulary |
@@ -680,7 +739,7 @@ verified: '{"by": "human:matthieu", "at": "2026-10-02"}'
 | `S205` | Hygiene | warning | `generated.at`/`verified[].at` not ISO datetime with offset (v0.2) |
 | `S206` | Hygiene | warning | `generated.by`/`verified[].by` outside actor convention (v0.2) |
 | `S207` | Hygiene | warning | `Attested Computation` contract shape (v0.2) |
-| `S208` | Hygiene | warning | legacy forms: `timestamp`, `# Citations`, bare date timestamps (v0.2) |
+| `S208` | Hygiene | warning | legacy forms: `timestamp`, `# Citations`, bare date timestamps (v0.2; bare dates not on 0.3) |
 | `S209` | Hygiene | warning | `stale_after` instant reached or passed (v0.2) |
 | `S210` | Hygiene | warning | `generated`/`verified` present but not a structure (v0.2) |
 
@@ -696,11 +755,19 @@ A base is said to be **OKF-conformant** if it triggers no core errors
 **profile-conformant** if it additionally triggers no profile errors.
 `okflint validate` requires both to return `exit 0`.
 
+On OKF v0.3, an `F001` for a missing frontmatter block or an `F002` is a
+warning by default (`hygiene.untyped_markdown: warn`): such a file is not a
+concept and does not affect conformance (§11.1). Set
+`hygiene.untyped_markdown: error` to make every `.md` file in the base a
+typed concept again.
+
 `okflint audit` applies these same checks in descriptive mode (`exit 0` always),
 with the severities declared in the manifest. The difference with `validate` is
 the exit code, not the checks.
 
-`okflint index` generates `index.md` files that are always `R001`-conformant
-(no frontmatter, except an optional hand-added `okf_version` at the bundle
-root): it introduces no new rule, it only produces output that satisfies the
-existing one.
+`okflint index` generates `index.md` files that are always `R001`-conformant:
+a sub-directory index gets no frontmatter, and the frontmatter of an existing
+root `index.md` (`okf_version`, or OKF v0.3 bundle metadata) is kept byte for
+byte at the top of the regenerated file (OKF v0.3 §8.1: producers that
+regenerate `index.md` MUST keep it). It introduces no new rule, it only
+produces output that satisfies the existing one.

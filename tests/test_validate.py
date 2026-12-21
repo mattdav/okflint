@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from okflint.manifest import SplitConfig, TypeConfig, load_manifest
+from okflint.manifest import SplitConfig, TypeConfig, load_manifest, okf_at_least
 from okflint.scanner import MarkdownLink, WikiLink, build_file_index
 from okflint.validate import (
     Diagnostic,
@@ -1917,3 +1917,421 @@ class TestRunValidate:
         diags, code = run_validate(manifest_path, [Path("root_b")])
         assert code == 0
         assert not any("ignored.md" in d.file for d in diags)
+
+
+# ---------------------------------------------------------------------------
+# OKF v0.3
+# ---------------------------------------------------------------------------
+
+
+def _versioned_manifest(tmp_path: Path, version: str, hygiene: str = "") -> Path:
+    root = tmp_path / "root"
+    root.mkdir(exist_ok=True)
+    manifest_path = tmp_path / "manifest.yaml"
+    manifest_path.write_text(
+        f"okf_version: '{version}'\n"
+        "base:\n"
+        "  name: test-base\n"
+        "  roots:\n"
+        f"    - path: '{root.as_posix()}'\n"
+        "  reserved_files:\n"
+        "    index: index.md\n"
+        "    log: log.md\n" + hygiene,
+        encoding="utf-8",
+    )
+    return manifest_path
+
+
+def _validate_one(
+    tmp_path: Path, version: str, name: str, content: str, hygiene: str = ""
+) -> list[Diagnostic]:
+    manifest_path = _versioned_manifest(tmp_path, version, hygiene)
+    m = load_manifest(manifest_path)
+    root = m.base.roots[0].path
+    f = root / name
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(content, encoding="utf-8")
+    return validate_file(f, m, build_file_index([root]))
+
+
+class TestOkfAtLeast:
+    @pytest.mark.parametrize(
+        ("version", "minimum", "expected"),
+        [
+            ("0.2", "0.2", True),
+            ("0.3", "0.2", True),
+            ("0.1", "0.2", False),
+            ("0.10", "0.9", True),
+            ("1.0", "0.3", True),
+            (None, "0.2", False),
+        ],
+    )
+    def test_compares_versions_numerically(
+        self, version: str | None, minimum: str, expected: bool
+    ) -> None:
+        assert okf_at_least(version, minimum) is expected
+
+
+_ROOT_INDEX_V03 = (
+    "---\n"
+    "okf_version: '0.3'\n"
+    "title: Acme retail analytics\n"
+    "description: Tables and metrics for Acme retail.\n"
+    "license: CC-BY-4.0\n"
+    "x-acme-folders: {tables: Tables}\n"
+    "---\n"
+    "# Index\n"
+)
+
+
+class TestR001OkfV03:
+    def test_root_index_bundle_metadata_passes_on_03(self) -> None:
+        diags = check_core_reserved_index(
+            "index.md", _ROOT_INDEX_V03, is_root_index=True, okf_version="0.3"
+        )
+        assert not diags
+
+    def test_root_index_bundle_metadata_fails_on_02(self) -> None:
+        diags = check_core_reserved_index(
+            "index.md", _ROOT_INDEX_V03, is_root_index=True, okf_version="0.2"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_subfolder_index_with_frontmatter_fails_on_03(self) -> None:
+        content = "---\ntitle: Tables\n---\n# Index\n"
+        diags = check_core_reserved_index(
+            "tables/index.md", content, is_root_index=False, okf_version="0.3"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_subfolder_index_with_unparsable_frontmatter_fails_on_03(self) -> None:
+        content = "---\n: [unclosed\n---\n# Index\n"
+        diags = check_core_reserved_index(
+            "tables/index.md", content, is_root_index=False, okf_version="0.3"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_root_index_with_unparsable_frontmatter_fails_on_03(self) -> None:
+        content = "---\ntitle: [unclosed\n---\n# Index\n"
+        diags = check_core_reserved_index(
+            "index.md", content, is_root_index=True, okf_version="0.3"
+        )
+        assert "R001" in _codes(diags)
+
+    def test_index_without_frontmatter_passes_on_03(self) -> None:
+        diags = check_core_reserved_index(
+            "tables/index.md", "# Index\n", is_root_index=False, okf_version="0.3"
+        )
+        assert not diags
+
+    def test_validate_file_uses_manifest_version(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.3", "index.md", _ROOT_INDEX_V03)
+        assert "R001" not in _codes(diags)
+
+
+class TestR002OkfV03:
+    def test_log_with_frontmatter_fails_on_03(self) -> None:
+        content = "---\ntitle: Log\n---\n## 2026-05-22\n"
+        diags = check_core_reserved_log("log.md", content, okf_version="0.3")
+        assert "R002" in _codes(diags)
+
+    def test_log_with_frontmatter_unchanged_on_02(self) -> None:
+        content = "---\ntitle: Log\n---\n## 2026-05-22\n"
+        diags = check_core_reserved_log("log.md", content, okf_version="0.2")
+        assert not diags
+
+    def test_log_without_frontmatter_passes_on_03(self) -> None:
+        diags = check_core_reserved_log("log.md", "## 2026-05-22\n", okf_version="0.3")
+        assert not diags
+
+
+class TestCoreRulesOkfV03:
+    def test_f003_fires_on_03(self) -> None:
+        diags = check_core_concept(
+            "doc.md", {"type": "Reference", "generated": {"at": "x"}}, okf_version="0.3"
+        )
+        assert "F003" in _codes(diags)
+
+    def test_f004_fires_on_03(self) -> None:
+        diags = check_core_concept(
+            "doc.md", {"type": "Reference", "sources": [{"id": "a"}]}, okf_version="0.3"
+        )
+        assert "F004" in _codes(diags)
+
+    def test_f005_fires_on_03(self) -> None:
+        diags = check_core_concept(
+            "doc.md", {"type": "Attested Computation"}, okf_version="0.3"
+        )
+        assert "F005" in _codes(diags)
+
+
+_SHAPES_FM: dict[str, object] = {
+    "type": "Attested Computation",
+    "runtime": "bigquery",
+    "status": "wip",
+    "stale_after": "01/01/2026",
+    "generated": {"by": "someone", "at": "2026-01-01T10:00:00"},
+    "verified": "yes",
+    "parameters": [{"name": "x"}],
+}
+
+
+class TestShapesFamilyOkfV03:
+    @pytest.mark.parametrize("code", ["S203", "S204", "S205", "S206", "S207", "S210"])
+    @pytest.mark.parametrize("version", ["0.2", "0.3"])
+    def test_rule_fires_on_02_and_03(self, version: str, code: str) -> None:
+        diags = check_hygiene_okf_v02_shapes(
+            "doc.md", dict(_SHAPES_FM), "", "warn", okf_version=version
+        )
+        assert code in _codes(diags)
+
+    @pytest.mark.parametrize("version", ["0.2", "0.3"])
+    def test_s209_fires_on_02_and_03(self, version: str) -> None:
+        diags = check_hygiene_stale_content(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2026-06-07"},
+            "warn",
+            okf_version=version,
+            evaluation_date=date(2026, 6, 8),
+        )
+        assert "S209" in _codes(diags)
+
+    def test_s209_bare_date_is_start_of_day_utc_on_03(self) -> None:
+        fm = {"type": "Reference", "stale_after": "2027-06-07"}
+        before = check_hygiene_stale_content(
+            "doc.md",
+            fm,
+            "warn",
+            okf_version="0.3",
+            evaluation_date=datetime(2027, 6, 6, 23, 59, tzinfo=UTC),
+        )
+        at = check_hygiene_stale_content(
+            "doc.md",
+            fm,
+            "warn",
+            okf_version="0.3",
+            evaluation_date=datetime(2027, 6, 7, 0, 0, tzinfo=UTC),
+        )
+        assert "S209" not in _codes(before)
+        assert "S209" in _codes(at)
+
+    def test_s204_accepts_bare_date_on_03(self) -> None:
+        diags = check_hygiene_okf_v02_shapes(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2027-06-07"},
+            "",
+            "warn",
+            okf_version="0.3",
+        )
+        assert "S204" not in _codes(diags)
+
+    def test_s205_still_flags_bare_date_on_03(self) -> None:
+        diags = check_hygiene_okf_v02_shapes(
+            "doc.md",
+            {"type": "Reference", "generated": {"by": "a/1", "at": "2027-06-07"}},
+            "",
+            "warn",
+            okf_version="0.3",
+        )
+        assert "S205" in _codes(diags)
+
+    def test_s206_accepts_any_scheme_on_03(self) -> None:
+        fm = {
+            "type": "Reference",
+            "verified": [
+                {"by": "team:finance-fpa", "at": "2026-06-25T09:00:00Z"},
+                {"by": "bot:nightly", "at": "2026-06-25T09:00:00Z"},
+            ],
+        }
+        on_03 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.3"
+        )
+        on_02 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.2"
+        )
+        assert "S206" not in _codes(on_03)
+        assert "S206" in _codes(on_02)
+
+    def test_s207_parameter_required_is_optional_on_03(self) -> None:
+        fm = {
+            "type": "Attested Computation",
+            "runtime": "bigquery",
+            "parameters": [{"name": "year", "type": "integer"}],
+            "computation": "/q.sql",
+        }
+        on_03 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.3"
+        )
+        on_02 = check_hygiene_okf_v02_shapes(
+            "doc.md", fm, "", "warn", okf_version="0.2"
+        )
+        assert "S207" not in _codes(on_03)
+        assert "S207" in _codes(on_02)
+
+
+class TestS208OkfV03:
+    def test_bare_date_not_legacy_on_03(self) -> None:
+        diags = check_hygiene_legacy_forms(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2027-06-07"},
+            "",
+            "warn",
+            declared_okf_version="0.3",
+        )
+        assert "S208" not in _codes(diags)
+
+    def test_bare_date_still_legacy_on_02(self) -> None:
+        diags = check_hygiene_legacy_forms(
+            "doc.md",
+            {"type": "Reference", "stale_after": "2027-06-07"},
+            "",
+            "warn",
+            declared_okf_version="0.2",
+        )
+        assert "S208" in _codes(diags)
+
+    def test_timestamp_field_still_legacy_on_03(self) -> None:
+        diags = check_hygiene_legacy_forms(
+            "doc.md",
+            {"type": "Reference", "timestamp": "2026-01-01"},
+            "",
+            "warn",
+            declared_okf_version="0.3",
+        )
+        assert "S208" in _codes(diags)
+
+
+class TestUntypedMarkdownOkfV03:
+    def test_missing_type_warns_on_03(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.3", "README.md", "---\ntitle: x\n---\n")
+        assert [(d.code, d.severity) for d in diags] == [("F002", "warning")]
+
+    def test_missing_frontmatter_warns_on_03(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.3", "README.md", "# Readme\n")
+        assert [(d.code, d.severity) for d in diags] == [("F001", "warning")]
+
+    def test_missing_type_is_error_with_untyped_markdown_error(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "---\ntitle: x\n---\n",
+            hygiene="hygiene:\n  untyped_markdown: error\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F002", "error")]
+
+    def test_missing_frontmatter_is_error_with_untyped_markdown_error(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "# Readme\n",
+            hygiene="hygiene:\n  untyped_markdown: error\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_untyped_markdown_off_is_silent_and_skips_later_stages(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "---\ntitle: x\nstale_after: nonsense\n---\nSee [[missing]].\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n  broken_links: error\n",
+        )
+        assert not diags
+
+    def test_missing_frontmatter_off_is_silent_on_03(self, tmp_path: Path) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "README.md",
+            "# Readme\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n",
+        )
+        assert not diags
+
+    def test_unparsable_frontmatter_is_error_on_03_even_when_off(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.3",
+            "doc.md",
+            "---\ntype: [unclosed\n---\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_missing_type_is_error_on_02_whatever_the_level(
+        self, tmp_path: Path
+    ) -> None:
+        diags = _validate_one(
+            tmp_path,
+            "0.2",
+            "README.md",
+            "---\ntitle: x\n---\n",
+            hygiene="hygiene:\n  untyped_markdown: 'off'\n",
+        )
+        assert [(d.code, d.severity) for d in diags] == [("F002", "error")]
+
+    def test_missing_frontmatter_is_error_on_02(self, tmp_path: Path) -> None:
+        diags = _validate_one(tmp_path, "0.2", "README.md", "# Readme\n")
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_check_core_concept_unknown_presence_is_error_on_03(self) -> None:
+        diags = check_core_concept("doc.md", None, okf_version="0.3")
+        assert [(d.code, d.severity) for d in diags] == [("F001", "error")]
+
+    def test_run_validate_exits_0_with_untyped_file_on_03(self, tmp_path: Path) -> None:
+        manifest_path = _versioned_manifest(tmp_path, "0.3")
+        root = tmp_path / "root"
+        (root / "README.md").write_text("# Readme\n", encoding="utf-8")
+        (root / "concept.md").write_text(
+            "---\ntype: Reference\n---\n", encoding="utf-8"
+        )
+        diags, code = run_validate(manifest_path, [root])
+        assert code == 0
+        assert _codes(diags) == ["F001"]
+
+
+class TestDotPathsOkfV03:
+    def _bundle(self, tmp_path: Path, version: str) -> tuple[Path, Path]:
+        manifest_path = _versioned_manifest(tmp_path, version)
+        root = tmp_path / "root"
+        (root / ".github").mkdir()
+        (root / ".github" / "PULL_REQUEST_TEMPLATE.md").write_text(
+            "# Template\n", encoding="utf-8"
+        )
+        (root / ".draft.md").write_text("no frontmatter\n", encoding="utf-8")
+        (root / "concept.md").write_text(
+            "---\ntype: Reference\n---\n", encoding="utf-8"
+        )
+        return manifest_path, root
+
+    def test_dot_paths_skipped_on_03(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.3")
+        diags, code = run_validate(manifest_path, [root])
+        assert not diags
+        assert code == 0
+
+    def test_explicit_dot_path_target_skipped_on_03(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.3")
+        target = root / ".github" / "PULL_REQUEST_TEMPLATE.md"
+        diags, code = run_validate(manifest_path, [target])
+        assert not diags
+        assert code == 0
+
+    def test_dot_paths_still_checked_on_02(self, tmp_path: Path) -> None:
+        manifest_path, root = self._bundle(tmp_path, "0.2")
+        diags, code = run_validate(manifest_path, [root])
+        assert sorted(d.file for d in diags) == [
+            ".draft.md",
+            ".github/PULL_REQUEST_TEMPLATE.md",
+        ]
+        assert code == 1
