@@ -92,8 +92,14 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beartype</span><span class="w"> </span><span class="kn">import</span> <span class="n">beartype</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">okflint.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">Manifest</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">okflint.scanner</span><span class="w"> </span><span class="kn">import</span> <span class="n">_is_excluded</span><span class="p">,</span> <span class="n">parse_frontmatter</span><span class="p">,</span> <span class="n">read_markdown</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">okflint.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">Manifest</span><span class="p">,</span> <span class="n">okf_at_least</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">okflint.scanner</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">_is_excluded</span><span class="p">,</span>
+    <span class="n">frontmatter_block</span><span class="p">,</span>
+    <span class="n">is_dot_path</span><span class="p">,</span>
+    <span class="n">parse_frontmatter</span><span class="p">,</span>
+    <span class="n">read_markdown</span><span class="p">,</span>
+<span class="p">)</span>
 
 
 <div class="viewcode-block" id="IndexEntry">
@@ -157,6 +163,13 @@
 <span class="sd">    contains at least one (non-excluded) ``.md`` file, directly or in a</span>
 <span class="sd">    sub-directory. Performs no write.</span>
 
+<span class="sd">    The frontmatter of an existing ``index.md`` at a root (bundle metadata,</span>
+<span class="sd">    OKF v0.3 §8.1, or `okf_version`) is kept byte for byte at the top of the</span>
+<span class="sd">    regenerated file: producers that regenerate it MUST keep it. A</span>
+<span class="sd">    sub-directory index gets no frontmatter. From OKF v0.3 on, files and</span>
+<span class="sd">    directories whose names start with ``.`` are not part of the bundle</span>
+<span class="sd">    (§3.2) and are neither listed nor given an index.</span>
+
 <span class="sd">    Args:</span>
 <span class="sd">        manifest: Loaded and validated OKF manifest.</span>
 
@@ -167,6 +180,7 @@
     <span class="n">index_name</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">reserved_files</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;index&quot;</span><span class="p">,</span> <span class="s2">&quot;index.md&quot;</span><span class="p">)</span>
     <span class="n">log_name</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">reserved_files</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;log&quot;</span><span class="p">,</span> <span class="s2">&quot;log.md&quot;</span><span class="p">)</span>
     <span class="n">reserved</span> <span class="o">=</span> <span class="p">{</span><span class="n">index_name</span><span class="p">,</span> <span class="n">log_name</span><span class="p">}</span>
+    <span class="n">skip_dot_paths</span> <span class="o">=</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">resolved_okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">)</span>
 
     <span class="n">result</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
@@ -177,6 +191,8 @@
         <span class="n">dirs</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">root</span><span class="p">}</span>
         <span class="k">for</span> <span class="n">md_file</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">&quot;*.md&quot;</span><span class="p">):</span>
             <span class="k">if</span> <span class="n">patterns</span> <span class="ow">and</span> <span class="n">_is_excluded</span><span class="p">(</span><span class="n">md_file</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">patterns</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">skip_dot_paths</span> <span class="ow">and</span> <span class="n">is_dot_path</span><span class="p">(</span><span class="n">md_file</span><span class="p">,</span> <span class="n">root</span><span class="p">):</span>
                 <span class="k">continue</span>
             <span class="n">current</span> <span class="o">=</span> <span class="n">md_file</span><span class="o">.</span><span class="n">parent</span>
             <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
@@ -198,6 +214,8 @@
                     <span class="k">continue</span>
                 <span class="k">if</span> <span class="n">patterns</span> <span class="ow">and</span> <span class="n">_is_excluded</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">patterns</span><span class="p">):</span>
                     <span class="k">continue</span>
+                <span class="k">if</span> <span class="n">skip_dot_paths</span> <span class="ow">and</span> <span class="n">is_dot_path</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">):</span>
+                    <span class="k">continue</span>
                 <span class="n">content</span> <span class="o">=</span> <span class="n">read_markdown</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">&quot;replace&quot;</span><span class="p">)</span>
                 <span class="n">fm</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">parse_frontmatter</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
                 <span class="n">title</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">fm</span><span class="p">[</span><span class="s2">&quot;title&quot;</span><span class="p">])</span> <span class="k">if</span> <span class="n">fm</span> <span class="ow">and</span> <span class="n">fm</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;title&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="n">child</span><span class="o">.</span><span class="n">stem</span>
@@ -210,10 +228,31 @@
                     <span class="p">)</span>
                 <span class="p">)</span>
 
-            <span class="n">result</span><span class="p">[</span><span class="n">d</span> <span class="o">/</span> <span class="n">index_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">build_index_content</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">entries</span><span class="p">,</span> <span class="n">subdirs</span><span class="p">)</span>
+            <span class="n">index_path</span> <span class="o">=</span> <span class="n">d</span> <span class="o">/</span> <span class="n">index_name</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="n">build_index_content</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">entries</span><span class="p">,</span> <span class="n">subdirs</span><span class="p">)</span>
+            <span class="n">header</span> <span class="o">=</span> <span class="n">_existing_root_header</span><span class="p">(</span><span class="n">index_path</span><span class="p">)</span> <span class="k">if</span> <span class="n">d</span> <span class="o">==</span> <span class="n">root</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="n">result</span><span class="p">[</span><span class="n">index_path</span><span class="p">]</span> <span class="o">=</span> <span class="n">header</span> <span class="o">+</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span> <span class="o">+</span> <span class="n">body</span> <span class="k">if</span> <span class="n">header</span> <span class="k">else</span> <span class="n">body</span>
 
     <span class="k">return</span> <span class="n">result</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_existing_root_header</span><span class="p">(</span><span class="n">index_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return the frontmatter block of an existing root index.md, as written.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        index_path: Path of the root index.md.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The raw block, ending with a line break, or None if the file does</span>
+<span class="sd">        not exist or has no frontmatter block.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">index_path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">block</span> <span class="o">=</span> <span class="n">frontmatter_block</span><span class="p">(</span><span class="n">read_markdown</span><span class="p">(</span><span class="n">index_path</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">&quot;replace&quot;</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">block</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">block</span> <span class="k">if</span> <span class="n">block</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="n">block</span> <span class="o">+</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span>
 </pre></div>
 
            </div>

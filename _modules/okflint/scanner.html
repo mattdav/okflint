@@ -269,6 +269,76 @@
 
 
 
+<div class="viewcode-block" id="frontmatter_block">
+<a class="viewcode-back" href="../../api/okflint.scanner.html#okflint.scanner.frontmatter_block">[docs]</a>
+<span class="nd">@beartype</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">frontmatter_block</span><span class="p">(</span><span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return the raw frontmatter block, delimiters included, as written.</span>
+
+<span class="sd">    Unlike ``parse_frontmatter``, this does not parse the block, so a</span>
+<span class="sd">    producer can copy it unchanged (OKF v0.3 §4: do not re-serialize</span>
+<span class="sd">    values you did not change).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        content: Full file content.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The block from the opening ``---`` line through the closing ``---``</span>
+<span class="sd">        line (with its line ending, if any), or None if the file does not</span>
+<span class="sd">        open with a delimited block.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">match</span> <span class="o">=</span> <span class="n">_FRONTMATTER_RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="k">if</span> <span class="n">match</span> <span class="k">else</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="has_frontmatter_block">
+<a class="viewcode-back" href="../../api/okflint.scanner.html#okflint.scanner.has_frontmatter_block">[docs]</a>
+<span class="nd">@beartype</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">has_frontmatter_block</span><span class="p">(</span><span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return True if the file opens with a `---`-delimited frontmatter block.</span>
+
+<span class="sd">    Unlike ``parse_frontmatter``, this does not parse the block: it tells a</span>
+<span class="sd">    file with no frontmatter apart from one whose frontmatter is present but</span>
+<span class="sd">    does not parse as a YAML mapping (OKF v0.3 §3.2 vs §11.1).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        content: Full file content.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        True if a delimited block is present, whatever it contains.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">return</span> <span class="n">frontmatter_block</span><span class="p">(</span><span class="n">content</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span></div>
+
+
+
+<div class="viewcode-block" id="is_dot_path">
+<a class="viewcode-back" href="../../api/okflint.scanner.html#okflint.scanner.is_dot_path">[docs]</a>
+<span class="nd">@beartype</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_dot_path</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return True if a path below root has a component starting with `.`.</span>
+
+<span class="sd">    OKF v0.3 §3.2 rule 4: files and directories whose names start with</span>
+<span class="sd">    ``.`` are not part of the bundle. Only the part of the path below</span>
+<span class="sd">    ``root`` counts, so a root that itself sits under a dot-directory is</span>
+<span class="sd">    not affected.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        file: Absolute path of the file or directory to test.</span>
+<span class="sd">        root: Bundle root the path belongs to.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        True if any component of ``file`` relative to ``root`` starts with</span>
+<span class="sd">        ``.``; False if ``file`` is not under ``root``.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">rel</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">part</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">&quot;.&quot;</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">rel</span><span class="o">.</span><span class="n">parts</span><span class="p">)</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_excluded</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">patterns</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Return True if the file matches any exclusion pattern relative to root.</span>
 

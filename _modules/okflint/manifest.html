@@ -152,6 +152,7 @@
     <span class="n">okf_v02_shapes</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;off&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span>
     <span class="n">legacy_forms</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;off&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span>
     <span class="n">stale_content</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;off&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span>
+    <span class="n">untyped_markdown</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;off&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span>
     <span class="n">split</span><span class="p">:</span> <span class="n">SplitConfig</span></div>
 
 
@@ -198,11 +199,47 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_version_tuple</span><span class="p">(</span><span class="n">version</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Split a `&lt;major&gt;.&lt;minor&gt;` OKF version into integers.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        version: Version string such as ``&quot;0.2&quot;`` or ``&quot;0.10&quot;``.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The numeric components, e.g. ``(0, 2)``.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">version</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">&quot;.&quot;</span><span class="p">))</span>
+
+
+<div class="viewcode-block" id="okf_at_least">
+<a class="viewcode-back" href="../../api/okflint.manifest.html#okflint.manifest.okf_at_least">[docs]</a>
+<span class="nd">@beartype</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">okf_at_least</span><span class="p">(</span><span class="n">version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">minimum</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return True if an OKF version is at or after a minimum version.</span>
+
+<span class="sd">    Versions are compared as numbers, not strings, so ``&quot;0.10&quot;`` comes after</span>
+<span class="sd">    ``&quot;0.9&quot;``. Rules introduced by a revision switch on with this helper, so</span>
+<span class="sd">    later revisions keep them (an exact ``== &quot;0.2&quot;`` test would silently turn</span>
+<span class="sd">    them off on 0.3).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        version: Version to test, or None (no declared version).</span>
+<span class="sd">        minimum: Lowest version for which the result is True.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        False when ``version`` is None, otherwise the numeric comparison.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">version</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">return</span> <span class="n">_version_tuple</span><span class="p">(</span><span class="n">version</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">_version_tuple</span><span class="p">(</span><span class="n">minimum</span><span class="p">)</span></div>
+
+
+
 <span class="c1"># Valid hygiene values</span>
 <span class="n">_HYGIENE_VALUES</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">&quot;off&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">})</span>
 
 <span class="c1"># Recognised OKF versions</span>
-<span class="n">_VALID_OKF_VERSIONS</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">&quot;0.1&quot;</span><span class="p">,</span> <span class="s2">&quot;0.2&quot;</span><span class="p">})</span>
+<span class="n">_VALID_OKF_VERSIONS</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">&quot;0.1&quot;</span><span class="p">,</span> <span class="s2">&quot;0.2&quot;</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">})</span>
 
 <span class="c1"># Default SplitConfig: no length gate, no exemptions</span>
 <span class="n">_DEFAULT_SPLIT_CONFIG</span> <span class="o">=</span> <span class="n">SplitConfig</span><span class="p">(</span>
@@ -220,6 +257,7 @@
     <span class="n">okf_v02_shapes</span><span class="o">=</span><span class="s2">&quot;warn&quot;</span><span class="p">,</span>
     <span class="n">legacy_forms</span><span class="o">=</span><span class="s2">&quot;off&quot;</span><span class="p">,</span>
     <span class="n">stale_content</span><span class="o">=</span><span class="s2">&quot;off&quot;</span><span class="p">,</span>
+    <span class="n">untyped_markdown</span><span class="o">=</span><span class="s2">&quot;warn&quot;</span><span class="p">,</span>
     <span class="n">split</span><span class="o">=</span><span class="n">_DEFAULT_SPLIT_CONFIG</span><span class="p">,</span>
 <span class="p">)</span>
 
@@ -433,6 +471,7 @@
         <span class="n">okf_v02_shapes</span><span class="o">=</span><span class="n">_get_level</span><span class="p">(</span><span class="s2">&quot;okf_v02_shapes&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">),</span>
         <span class="n">legacy_forms</span><span class="o">=</span><span class="n">_get_level</span><span class="p">(</span><span class="s2">&quot;legacy_forms&quot;</span><span class="p">,</span> <span class="s2">&quot;off&quot;</span><span class="p">),</span>
         <span class="n">stale_content</span><span class="o">=</span><span class="n">_get_level</span><span class="p">(</span><span class="s2">&quot;stale_content&quot;</span><span class="p">,</span> <span class="s2">&quot;off&quot;</span><span class="p">),</span>
+        <span class="n">untyped_markdown</span><span class="o">=</span><span class="n">_get_level</span><span class="p">(</span><span class="s2">&quot;untyped_markdown&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">),</span>
         <span class="n">split</span><span class="o">=</span><span class="n">_parse_split_config</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;split&quot;</span><span class="p">)),</span>
     <span class="p">)</span>
 
@@ -540,7 +579,7 @@
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">okf_version</span> <span class="o">==</span> <span class="s2">&quot;0.1&quot;</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span>
-                <span class="s2">&quot;manifest targets OKF 0.1; 0.2 is the current revision&quot;</span><span class="p">,</span>
+                <span class="s2">&quot;manifest targets OKF 0.1; 0.3 is the current revision&quot;</span><span class="p">,</span>
                 <span class="n">file</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">stderr</span><span class="p">,</span>
             <span class="p">)</span>
 

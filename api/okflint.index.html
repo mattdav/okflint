@@ -160,6 +160,12 @@ on <code class="docutils literal notranslate"><span class="pre">entries</span></
 the reserved index/log files. One entry is produced per directory that
 contains at least one (non-excluded) <code class="docutils literal notranslate"><span class="pre">.md</span></code> file, directly or in a
 sub-directory. Performs no write.</p>
+<p>The frontmatter of an existing <code class="docutils literal notranslate"><span class="pre">index.md</span></code> at a root (bundle metadata,
+OKF v0.3 §8.1, or <cite>okf_version</cite>) is kept byte for byte at the top of the
+regenerated file: producers that regenerate it MUST keep it. A
+sub-directory index gets no frontmatter. From OKF v0.3 on, files and
+directories whose names start with <code class="docutils literal notranslate"><span class="pre">.</span></code> are not part of the bundle
+(§3.2) and are neither listed nor given an index.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>manifest</strong> (<span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="okflint.manifest.html#okflint.manifest.Manifest" title="okflint.manifest.Manifest"><code class="xref py py-class docutils literal notranslate"><span class="pre">Manifest</span></code></a></span>) – Loaded and validated OKF manifest.</p>

@@ -100,6 +100,7 @@
     <span class="n">SplitConfig</span><span class="p">,</span>
     <span class="n">TypeConfig</span><span class="p">,</span>
     <span class="n">load_manifest</span><span class="p">,</span>
+    <span class="n">okf_at_least</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">okflint.scanner</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">MarkdownLink</span><span class="p">,</span>
@@ -110,6 +111,8 @@
     <span class="n">extract_headers</span><span class="p">,</span>
     <span class="n">extract_markdown_links</span><span class="p">,</span>
     <span class="n">extract_wikilinks</span><span class="p">,</span>
+    <span class="n">has_frontmatter_block</span><span class="p">,</span>
+    <span class="n">is_dot_path</span><span class="p">,</span>
     <span class="n">parse_frontmatter</span><span class="p">,</span>
     <span class="n">read_markdown</span><span class="p">,</span>
 <span class="p">)</span>
@@ -187,6 +190,11 @@
 <span class="c1"># `process:&lt;id&gt;`. Existence of the designated identity is never verified.</span>
 <span class="n">_ACTOR_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;^(?:human:\S+|process:\S+|[^\s/:]+/[^\s/:]+)$&quot;</span><span class="p">)</span>
 
+<span class="c1"># Actor convention from OKF v0.3 §7: `&lt;producer&gt;/&lt;version&gt;`, or any</span>
+<span class="c1"># `&lt;scheme&gt;:&lt;id&gt;` (`human:`, `team:`, `process:` are defined; consumers MUST</span>
+<span class="c1"># accept other schemes).</span>
+<span class="n">_ACTOR_V03_RE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">&quot;^(?:[A-Za-z][A-Za-z0-9+.-]*:\S+|[^\s/:]+/[^\s/:]+)$&quot;</span><span class="p">)</span>
+
 <span class="c1"># SPEC-002 §5.4&#39;s default `status` vocabulary (a SHOULD, not among §11&#39;s three</span>
 <span class="c1"># MUSTs) — overridden by a profile&#39;s `status_values` for the concept&#39;s type.</span>
 <span class="n">_DEFAULT_STATUS_VALUES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">&quot;draft&quot;</span><span class="p">,</span> <span class="s2">&quot;stable&quot;</span><span class="p">,</span> <span class="s2">&quot;deprecated&quot;</span><span class="p">})</span>
@@ -250,12 +258,27 @@
     <span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_has_type</span><span class="p">(</span><span class="n">frontmatter</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return True if a frontmatter carries a non-empty `type`.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        frontmatter: Parsed frontmatter.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        False when `type` is absent, null or blank.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">value</span> <span class="o">=</span> <span class="n">frontmatter</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;type&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">!=</span> <span class="s2">&quot;&quot;</span>
+
+
 <span class="nd">@beartype</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">check_core_concept</span><span class="p">(</span>
     <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">frontmatter</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">okf_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">,</span>
+    <span class="n">frontmatter_present</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">untyped_level</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;off&quot;</span><span class="p">,</span> <span class="s2">&quot;warn&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;warn&quot;</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Check OKF core rules on a concept file.</span>
 
@@ -265,41 +288,90 @@
 <span class="sd">        okf_version: Resolved OKF version driving the base (see</span>
 <span class="sd">            ``Manifest.resolved_okf_version``). Defaults to ``&quot;0.2&quot;``,</span>
 <span class="sd">            matching the engine&#39;s default when no manifest is loaded</span>
-<span class="sd">            (SPEC-002 §1). F003/F004/F005 only fire when this is ``&quot;0.2&quot;``:</span>
-<span class="sd">            a base declaring ``&quot;0.1&quot;`` must be validated exactly as before</span>
+<span class="sd">            (SPEC-002 §1). F003/F004/F005 fire from ``&quot;0.2&quot;`` on: a base</span>
+<span class="sd">            declaring ``&quot;0.1&quot;`` must be validated exactly as before</span>
 <span class="sd">            v0.2 support was added.</span>
+<span class="sd">        frontmatter_present: Whether the file opens with a delimited</span>
+<span class="sd">            frontmatter block (see ``scanner.has_frontmatter_block``). Only</span>
+<span class="sd">            read from OKF 0.3 on, when ``frontmatter`` is None, to tell a</span>
+<span class="sd">            file without frontmatter from one whose frontmatter does not</span>
+<span class="sd">            parse. None (unknown) is read as present, so a caller that does</span>
+<span class="sd">            not say gets the stricter verdict.</span>
+<span class="sd">        untyped_level: From OKF 0.3 on, the level (``hygiene.untyped_markdown``)</span>
+<span class="sd">            for a file without frontmatter (F001) or without `type` (F002).</span>
+<span class="sd">            Such a file is not a concept and does not break conformance</span>
+<span class="sd">            (OKF v0.3 §3.2). Ignored before 0.3, where both are errors.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        List of Diagnostic (F001, F002, and — on v0.2 — F003, F004, F005).</span>
+<span class="sd">        List of Diagnostic (F001, F002, and — from v0.2 — F003, F004, F005).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">diags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">lenient</span> <span class="o">=</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">)</span>
+    <span class="n">untyped_severity</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;warning&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="s2">&quot;error&quot;</span> <span class="k">if</span> <span class="n">untyped_level</span> <span class="o">==</span> <span class="s2">&quot;error&quot;</span> <span class="k">else</span> <span class="s2">&quot;warning&quot;</span>
+    <span class="p">)</span>
 
     <span class="c1"># F001: frontmatter absent or unparsable</span>
     <span class="k">if</span> <span class="n">frontmatter</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-            <span class="n">Diagnostic</span><span class="p">(</span>
-                <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F001&quot;</span><span class="p">,</span>
-                <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
-                <span class="n">severity</span><span class="o">=</span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
-                <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
-                <span class="n">message</span><span class="o">=</span><span class="s2">&quot;frontmatter absent or unparsable&quot;</span><span class="p">,</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">lenient</span><span class="p">:</span>
+            <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Diagnostic</span><span class="p">(</span>
+                    <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F001&quot;</span><span class="p">,</span>
+                    <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
+                    <span class="n">severity</span><span class="o">=</span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
+                    <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                    <span class="n">message</span><span class="o">=</span><span class="s2">&quot;frontmatter absent or unparsable&quot;</span><span class="p">,</span>
+                <span class="p">)</span>
             <span class="p">)</span>
-        <span class="p">)</span>
+        <span class="k">elif</span> <span class="n">frontmatter_present</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">untyped_level</span> <span class="o">!=</span> <span class="s2">&quot;off&quot;</span><span class="p">:</span>
+                <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                    <span class="n">Diagnostic</span><span class="p">(</span>
+                        <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F001&quot;</span><span class="p">,</span>
+                        <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
+                        <span class="n">severity</span><span class="o">=</span><span class="n">untyped_severity</span><span class="p">,</span>
+                        <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                        <span class="n">message</span><span class="o">=</span><span class="s2">&quot;frontmatter absent: not an OKF concept&quot;</span><span class="p">,</span>
+                    <span class="p">)</span>
+                <span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Diagnostic</span><span class="p">(</span>
+                    <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F001&quot;</span><span class="p">,</span>
+                    <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
+                    <span class="n">severity</span><span class="o">=</span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
+                    <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                    <span class="n">message</span><span class="o">=</span><span class="s2">&quot;frontmatter does not parse as a YAML mapping&quot;</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
         <span class="k">return</span> <span class="n">diags</span>  <span class="c1"># F002-F005 impossible without frontmatter</span>
 
     <span class="c1"># F002: type field absent or empty</span>
-    <span class="k">if</span> <span class="s2">&quot;type&quot;</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">frontmatter</span> <span class="ow">or</span> <span class="nb">str</span><span class="p">(</span><span class="n">frontmatter</span><span class="p">[</span><span class="s2">&quot;type&quot;</span><span class="p">])</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="s2">&quot;&quot;</span><span class="p">:</span>
-        <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-            <span class="n">Diagnostic</span><span class="p">(</span>
-                <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F002&quot;</span><span class="p">,</span>
-                <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
-                <span class="n">severity</span><span class="o">=</span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
-                <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
-                <span class="n">message</span><span class="o">=</span><span class="s2">&quot;`type` field absent or empty&quot;</span><span class="p">,</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">_has_type</span><span class="p">(</span><span class="n">frontmatter</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">lenient</span><span class="p">:</span>
+            <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Diagnostic</span><span class="p">(</span>
+                    <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F002&quot;</span><span class="p">,</span>
+                    <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
+                    <span class="n">severity</span><span class="o">=</span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
+                    <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                    <span class="n">message</span><span class="o">=</span><span class="s2">&quot;`type` field absent or empty&quot;</span><span class="p">,</span>
+                <span class="p">)</span>
             <span class="p">)</span>
-        <span class="p">)</span>
+        <span class="k">elif</span> <span class="n">untyped_level</span> <span class="o">!=</span> <span class="s2">&quot;off&quot;</span><span class="p">:</span>
+            <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">Diagnostic</span><span class="p">(</span>
+                    <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F002&quot;</span><span class="p">,</span>
+                    <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
+                    <span class="n">severity</span><span class="o">=</span><span class="n">untyped_severity</span><span class="p">,</span>
+                    <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                    <span class="n">message</span><span class="o">=</span><span class="s2">&quot;`type` field absent or empty: not an OKF concept&quot;</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">lenient</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">diags</span>  <span class="c1"># not a concept: F003-F005 do not apply</span>
 
-    <span class="k">if</span> <span class="n">okf_version</span> <span class="o">!=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">okf_version</span><span class="p">,</span> <span class="s2">&quot;0.2&quot;</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">diags</span>
 
     <span class="c1"># F003: `generated` present without `generated.by` (SPEC-002 §3a)</span>
@@ -370,19 +442,49 @@
     <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">is_root_index</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">okf_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Check R001 rule on an index.md file.</span>
+
+<span class="sd">    Before OKF 0.3, only a root index may carry frontmatter, and only the</span>
+<span class="sd">    `okf_version` key. From 0.3 on (§8.1), a root index may carry any keys</span>
+<span class="sd">    (`okf_version`, `title`, `description`, `license`, extension keys), but</span>
+<span class="sd">    its frontmatter must parse as a YAML mapping; a subfolder index still</span>
+<span class="sd">    has no frontmatter.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        path: Relative file path.</span>
 <span class="sd">        content: Raw file content.</span>
 <span class="sd">        is_root_index: True if the file is at a root&#39;s directory level.</span>
+<span class="sd">        okf_version: Resolved OKF version driving the base. Defaults to</span>
+<span class="sd">            ``&quot;0.2&quot;``.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        List of Diagnostic (R001).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">diags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="n">fm</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">parse_frontmatter</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">has_frontmatter_block</span><span class="p">(</span><span class="n">content</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">diags</span>  <span class="c1"># no frontmatter → conformant</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">is_root_index</span><span class="p">:</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="s2">&quot;frontmatter forbidden in a subfolder index.md&quot;</span>
+        <span class="k">elif</span> <span class="n">fm</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">message</span> <span class="o">=</span> <span class="s2">&quot;root index.md frontmatter does not parse as a YAML mapping&quot;</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">diags</span>  <span class="c1"># §8.1: any keys allowed at root</span>
+        <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">Diagnostic</span><span class="p">(</span>
+                <span class="n">code</span><span class="o">=</span><span class="s2">&quot;R001&quot;</span><span class="p">,</span>
+                <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
+                <span class="n">severity</span><span class="o">=</span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
+                <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                <span class="n">message</span><span class="o">=</span><span class="n">message</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">diags</span>
 
     <span class="k">if</span> <span class="n">fm</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">diags</span>  <span class="c1"># no frontmatter → conformant</span>
@@ -412,17 +514,32 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">check_core_reserved_log</span><span class="p">(</span>
     <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">okf_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Check R002 rule on a log.md file.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        path: Relative file path.</span>
 <span class="sd">        content: Raw file content.</span>
+<span class="sd">        okf_version: Resolved OKF version driving the base. Defaults to</span>
+<span class="sd">            ``&quot;0.2&quot;``. From ``&quot;0.3&quot;`` on, frontmatter in log.md is also an</span>
+<span class="sd">            error (OKF v0.3 §9: `log.md` has no frontmatter).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        List of Diagnostic (R002).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="n">diags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">if</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">)</span> <span class="ow">and</span> <span class="n">has_frontmatter_block</span><span class="p">(</span><span class="n">content</span><span class="p">):</span>
+        <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">Diagnostic</span><span class="p">(</span>
+                <span class="n">code</span><span class="o">=</span><span class="s2">&quot;R002&quot;</span><span class="p">,</span>
+                <span class="n">tier</span><span class="o">=</span><span class="s2">&quot;core&quot;</span><span class="p">,</span>
+                <span class="n">severity</span><span class="o">=</span><span class="s2">&quot;error&quot;</span><span class="p">,</span>
+                <span class="n">file</span><span class="o">=</span><span class="n">path</span><span class="p">,</span>
+                <span class="n">message</span><span class="o">=</span><span class="s2">&quot;frontmatter forbidden in log.md&quot;</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
     <span class="n">_</span><span class="p">,</span> <span class="n">body</span> <span class="o">=</span> <span class="n">parse_frontmatter</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
     <span class="n">safe_body</span> <span class="o">=</span> <span class="n">blank_code_spans</span><span class="p">(</span><span class="n">body</span><span class="p">)</span>
     <span class="n">headers</span> <span class="o">=</span> <span class="n">extract_headers</span><span class="p">(</span><span class="n">safe_body</span><span class="p">)</span>
@@ -452,6 +569,7 @@
     <span class="o">*</span><span class="p">,</span>
     <span class="n">reserved_files</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">],</span>
     <span class="n">is_root</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">okf_version</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Route a file to its reserved-file check, or signal it is a concept file.</span>
 
@@ -472,6 +590,8 @@
 <span class="sd">        is_root: True if the file sits directly under the applicable root</span>
 <span class="sd">            (manifest root, or bundle root when there is no manifest). Only</span>
 <span class="sd">            affects R001&#39;s root exemption for `okf_version`.</span>
+<span class="sd">        okf_version: Resolved OKF version driving the base. Defaults to</span>
+<span class="sd">            ``&quot;0.2&quot;``, the engine&#39;s default when no manifest is loaded.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        Diagnostics from R001/R002 if the file is reserved (possibly empty</span>
@@ -482,10 +602,12 @@
     <span class="n">reserved_log</span> <span class="o">=</span> <span class="n">reserved_files</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;log&quot;</span><span class="p">,</span> <span class="s2">&quot;log.md&quot;</span><span class="p">)</span>
 
     <span class="k">if</span> <span class="n">file_path</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">reserved_idx</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">check_core_reserved_index</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="n">is_root</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">check_core_reserved_index</span><span class="p">(</span>
+            <span class="n">path</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="n">is_root</span><span class="p">,</span> <span class="n">okf_version</span><span class="o">=</span><span class="n">okf_version</span>
+        <span class="p">)</span>
 
     <span class="k">if</span> <span class="n">file_path</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="n">reserved_log</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">check_core_reserved_log</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">content</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">check_core_reserved_log</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">content</span><span class="p">,</span> <span class="n">okf_version</span><span class="o">=</span><span class="n">okf_version</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="kc">None</span></div>
 
@@ -758,6 +880,8 @@
     <span class="n">frontmatter</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
     <span class="n">safe_body</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">severity</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;warning&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">required_optional</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Check the `Attested Computation` contract shape (S207).</span>
 
@@ -766,6 +890,9 @@
 <span class="sd">        frontmatter: Parsed frontmatter of an `Attested Computation` concept.</span>
 <span class="sd">        safe_body: Markdown body with code spans/fences blanked.</span>
 <span class="sd">        severity: Severity to attach to each diagnostic (warning | error).</span>
+<span class="sd">        required_optional: True from OKF v0.3 on, where a `parameters`</span>
+<span class="sd">            entry needs only `name` and `type` (`required` defaults to</span>
+<span class="sd">            `false`, §10.2).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        List of Diagnostic (S207).</span>
@@ -774,9 +901,11 @@
 
     <span class="n">parameters</span> <span class="o">=</span> <span class="n">frontmatter</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;parameters&quot;</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">parameters</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">entry_keys</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="p">{</span><span class="s2">&quot;name&quot;</span><span class="p">,</span> <span class="s2">&quot;type&quot;</span><span class="p">}</span> <span class="k">if</span> <span class="n">required_optional</span> <span class="k">else</span> <span class="p">{</span><span class="s2">&quot;name&quot;</span><span class="p">,</span> <span class="s2">&quot;type&quot;</span><span class="p">,</span> <span class="s2">&quot;required&quot;</span><span class="p">}</span>
+        <span class="p">)</span>
         <span class="n">valid</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">parameters</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">all</span><span class="p">(</span>
-            <span class="nb">isinstance</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="p">{</span><span class="s2">&quot;name&quot;</span><span class="p">,</span> <span class="s2">&quot;type&quot;</span><span class="p">,</span> <span class="s2">&quot;required&quot;</span><span class="p">}</span> <span class="o">&lt;=</span> <span class="nb">set</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span>
-            <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">parameters</span>
+            <span class="nb">isinstance</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">entry_keys</span> <span class="o">&lt;=</span> <span class="nb">set</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">keys</span><span class="p">())</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">parameters</span>
         <span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">valid</span><span class="p">:</span>
             <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
@@ -884,18 +1013,22 @@
 <span class="sd">            to avoid double-reporting `stale_after` when it is already</span>
 <span class="sd">            covered by S102.</span>
 <span class="sd">        okf_version: Resolved OKF version driving the base. Defaults to</span>
-<span class="sd">            `&quot;0.2&quot;`. S203-S207 only fire when this is `&quot;0.2&quot;`: a base</span>
-<span class="sd">            declaring `&quot;0.1&quot;` must be validated exactly as before v0.2</span>
-<span class="sd">            support was added.</span>
+<span class="sd">            `&quot;0.2&quot;`. S203-S207 fire from `&quot;0.2&quot;` on: a base declaring</span>
+<span class="sd">            `&quot;0.1&quot;` must be validated exactly as before v0.2 support was</span>
+<span class="sd">            added. From `&quot;0.3&quot;` on, S206 accepts any `&lt;scheme&gt;:&lt;id&gt;` actor</span>
+<span class="sd">            and S207 no longer requires `required` in `parameters` entries</span>
+<span class="sd">            (OKF v0.3 §7, §10.2).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        List of Diagnostic (S203, S204, S205, S206, S207, S210).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-    <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;off&quot;</span> <span class="ow">or</span> <span class="n">okf_version</span> <span class="o">!=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;off&quot;</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">okf_version</span><span class="p">,</span> <span class="s2">&quot;0.2&quot;</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">[]</span>
 
     <span class="n">severity</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;warning&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;warning&quot;</span> <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;warn&quot;</span> <span class="k">else</span> <span class="s2">&quot;error&quot;</span>
     <span class="n">date_fields</span> <span class="o">=</span> <span class="n">date_fields</span> <span class="ow">or</span> <span class="p">[]</span>
+    <span class="n">is_v03</span> <span class="o">=</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">)</span>
+    <span class="n">actor_re</span> <span class="o">=</span> <span class="n">_ACTOR_V03_RE</span> <span class="k">if</span> <span class="n">is_v03</span> <span class="k">else</span> <span class="n">_ACTOR_RE</span>
     <span class="n">diags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
     <span class="c1"># S203 — status outside draft|stable|deprecated</span>
@@ -973,7 +1106,7 @@
     <span class="c1"># S206 — generated.by / verified[].by outside the actor convention</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">generated</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">generated</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;by&quot;</span><span class="p">):</span>
         <span class="n">val</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">generated</span><span class="p">[</span><span class="s2">&quot;by&quot;</span><span class="p">])</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">_ACTOR_RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">val</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">actor_re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">val</span><span class="p">):</span>
             <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">Diagnostic</span><span class="p">(</span>
                     <span class="n">code</span><span class="o">=</span><span class="s2">&quot;S206&quot;</span><span class="p">,</span>
@@ -986,7 +1119,7 @@
     <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">_verified_entries</span><span class="p">(</span><span class="n">frontmatter</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;verified&quot;</span><span class="p">)):</span>
         <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;by&quot;</span><span class="p">):</span>
             <span class="n">val</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">&quot;by&quot;</span><span class="p">])</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">_ACTOR_RE</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">val</span><span class="p">):</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">actor_re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">val</span><span class="p">):</span>
                 <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                     <span class="n">Diagnostic</span><span class="p">(</span>
                         <span class="n">code</span><span class="o">=</span><span class="s2">&quot;S206&quot;</span><span class="p">,</span>
@@ -1000,7 +1133,9 @@
     <span class="c1"># S207 — Attested Computation contract shape</span>
     <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">frontmatter</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;type&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">))</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">==</span> <span class="n">_ATTESTED_COMPUTATION_TYPE</span><span class="p">:</span>
         <span class="n">diags</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-            <span class="n">_check_s207_attested_computation</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">frontmatter</span><span class="p">,</span> <span class="n">safe_body</span><span class="p">,</span> <span class="n">severity</span><span class="p">)</span>
+            <span class="n">_check_s207_attested_computation</span><span class="p">(</span>
+                <span class="n">path</span><span class="p">,</span> <span class="n">frontmatter</span><span class="p">,</span> <span class="n">safe_body</span><span class="p">,</span> <span class="n">severity</span><span class="p">,</span> <span class="n">required_optional</span><span class="o">=</span><span class="n">is_v03</span>
+            <span class="p">)</span>
         <span class="p">)</span>
 
     <span class="c1"># S210 — generated / verified present but not a structure (e.g. a JSON</span>
@@ -1051,7 +1186,10 @@
     <span class="n">type_cfg</span><span class="p">:</span> <span class="n">TypeConfig</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">date_fields</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Check for residual OKF v0.1 forms in a v0.2 base (S208).</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Check for residual OKF v0.1 forms in a v0.2+ base (S208).</span>
+
+<span class="sd">    From OKF 0.3 on, a bare date is a valid timestamp (§5) and is no longer</span>
+<span class="sd">    reported; `timestamp` and `# Citations` still are.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        path: Relative file path.</span>
@@ -1071,8 +1209,11 @@
 <span class="sd">    Returns:</span>
 <span class="sd">        List of Diagnostic (S208).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-    <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;off&quot;</span> <span class="ow">or</span> <span class="n">declared_okf_version</span> <span class="o">!=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;off&quot;</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">declared_okf_version</span><span class="p">,</span> <span class="s2">&quot;0.2&quot;</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">[]</span>
+    <span class="c1"># OKF v0.3 §5 makes a bare date a valid timestamp again (the start of</span>
+    <span class="c1"># that day in UTC): it is no longer a legacy form.</span>
+    <span class="n">bare_date_is_legacy</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">declared_okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">)</span>
 
     <span class="n">severity</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">&quot;warning&quot;</span><span class="p">,</span> <span class="s2">&quot;error&quot;</span><span class="p">]</span> <span class="o">=</span> <span class="s2">&quot;warning&quot;</span> <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;warn&quot;</span> <span class="k">else</span> <span class="s2">&quot;error&quot;</span>
     <span class="n">diags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
@@ -1094,7 +1235,7 @@
     <span class="k">for</span> <span class="n">label</span><span class="p">,</span> <span class="n">raw</span> <span class="ow">in</span> <span class="n">_timestamp_keys</span><span class="p">(</span><span class="n">frontmatter</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">label</span> <span class="o">==</span> <span class="s2">&quot;stale_after&quot;</span> <span class="ow">and</span> <span class="n">label</span> <span class="ow">in</span> <span class="p">(</span><span class="n">date_fields</span> <span class="ow">or</span> <span class="p">[]):</span>
             <span class="k">continue</span>
-        <span class="k">if</span> <span class="n">raw</span> <span class="ow">and</span> <span class="n">_classify_timestamp</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">raw</span><span class="p">))</span> <span class="o">==</span> <span class="s2">&quot;date&quot;</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">bare_date_is_legacy</span> <span class="ow">and</span> <span class="n">raw</span> <span class="ow">and</span> <span class="n">_classify_timestamp</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">raw</span><span class="p">))</span> <span class="o">==</span> <span class="s2">&quot;date&quot;</span><span class="p">:</span>
             <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                 <span class="n">Diagnostic</span><span class="p">(</span>
                     <span class="n">code</span><span class="o">=</span><span class="s2">&quot;S208&quot;</span><span class="p">,</span>
@@ -1145,8 +1286,8 @@
 <span class="sd">        level: Control level (off | warn | error), from</span>
 <span class="sd">            `hygiene.stale_content`.</span>
 <span class="sd">        okf_version: Resolved OKF version driving the base. Defaults to</span>
-<span class="sd">            `&quot;0.2&quot;`. S209 only fires when this is `&quot;0.2&quot;`, consistent with</span>
-<span class="sd">            the rest of the OKF v0.2 shape family.</span>
+<span class="sd">            `&quot;0.2&quot;`. S209 fires from `&quot;0.2&quot;` on, consistent with the rest</span>
+<span class="sd">            of the OKF v0.2 shape family.</span>
 <span class="sd">        evaluation_date: Date or date-time to evaluate staleness against</span>
 <span class="sd">            (a date is the start of that day in UTC, a naive date-time is</span>
 <span class="sd">            read as UTC). Defaults to the current instant in UTC when</span>
@@ -1156,7 +1297,7 @@
 <span class="sd">    Returns:</span>
 <span class="sd">        List of Diagnostic (S209).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
-    <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;off&quot;</span> <span class="ow">or</span> <span class="n">okf_version</span> <span class="o">!=</span> <span class="s2">&quot;0.2&quot;</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">level</span> <span class="o">==</span> <span class="s2">&quot;off&quot;</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">okf_version</span><span class="p">,</span> <span class="s2">&quot;0.2&quot;</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">[]</span>
 
     <span class="n">stale_after</span> <span class="o">=</span> <span class="n">frontmatter</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;stale_after&quot;</span><span class="p">)</span>
@@ -1417,6 +1558,7 @@
         <span class="n">content</span><span class="p">,</span>
         <span class="n">reserved_files</span><span class="o">=</span><span class="n">manifest</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">reserved_files</span><span class="p">,</span>
         <span class="n">is_root</span><span class="o">=</span><span class="n">is_root</span><span class="p">,</span>
+        <span class="n">okf_version</span><span class="o">=</span><span class="n">manifest</span><span class="o">.</span><span class="n">resolved_okf_version</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">reserved_diags</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">reserved_diags</span>
@@ -1426,15 +1568,24 @@
     <span class="n">diagnostics</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
 
     <span class="c1"># OKF core</span>
-    <span class="n">core_diags</span> <span class="o">=</span> <span class="n">check_core_concept</span><span class="p">(</span><span class="n">rel</span><span class="p">,</span> <span class="n">fm</span><span class="p">,</span> <span class="n">okf_version</span><span class="o">=</span><span class="n">manifest</span><span class="o">.</span><span class="n">resolved_okf_version</span><span class="p">)</span>
+    <span class="n">core_diags</span> <span class="o">=</span> <span class="n">check_core_concept</span><span class="p">(</span>
+        <span class="n">rel</span><span class="p">,</span>
+        <span class="n">fm</span><span class="p">,</span>
+        <span class="n">okf_version</span><span class="o">=</span><span class="n">manifest</span><span class="o">.</span><span class="n">resolved_okf_version</span><span class="p">,</span>
+        <span class="n">frontmatter_present</span><span class="o">=</span><span class="n">has_frontmatter_block</span><span class="p">(</span><span class="n">content</span><span class="p">),</span>
+        <span class="n">untyped_level</span><span class="o">=</span><span class="p">(</span>
+            <span class="n">manifest</span><span class="o">.</span><span class="n">hygiene</span><span class="o">.</span><span class="n">untyped_markdown</span>
+            <span class="k">if</span> <span class="n">manifest</span><span class="o">.</span><span class="n">hygiene</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="k">else</span> <span class="s2">&quot;warn&quot;</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
     <span class="n">diagnostics</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">core_diags</span><span class="p">)</span>
 
-    <span class="c1"># If F001 or F002 → skip subsequent stages</span>
-    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">code</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">&quot;F001&quot;</span><span class="p">,</span> <span class="s2">&quot;F002&quot;</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">core_diags</span><span class="p">):</span>
+    <span class="c1"># No frontmatter or no `type` → not a concept: skip subsequent stages.</span>
+    <span class="c1"># Before OKF 0.3 this is exactly when F001/F002 fire; from 0.3 on the</span>
+    <span class="c1"># file is skipped even when `hygiene.untyped_markdown` is off.</span>
+    <span class="k">if</span> <span class="n">fm</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_has_type</span><span class="p">(</span><span class="n">fm</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">diagnostics</span>
-
-    <span class="c1"># fm is necessarily non-None here (F001 did not fire)</span>
-    <span class="k">assert</span> <span class="n">fm</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
     <span class="n">safe_body</span> <span class="o">=</span> <span class="n">blank_code_spans</span><span class="p">(</span><span class="n">body</span><span class="p">)</span>
     <span class="n">wikilinks</span> <span class="o">=</span> <span class="n">extract_wikilinks</span><span class="p">(</span><span class="n">safe_body</span><span class="p">,</span> <span class="n">base_index</span><span class="p">)</span>
@@ -1581,6 +1732,9 @@
     <span class="p">)</span>
 
     <span class="n">all_diagnostics</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="c1"># OKF v0.3 §3.2 rule 4: files and directories whose names start with `.`</span>
+    <span class="c1"># are not part of the bundle — including when named explicitly.</span>
+    <span class="n">skip_dot_paths</span> <span class="o">=</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">resolved_okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">)</span>
 
     <span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">targets</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
@@ -1606,6 +1760,12 @@
             <span class="n">md_files</span> <span class="o">=</span> <span class="p">[</span><span class="n">target</span><span class="p">]</span>
 
         <span class="k">for</span> <span class="n">md_file</span> <span class="ow">in</span> <span class="n">md_files</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">skip_dot_paths</span><span class="p">:</span>
+                <span class="n">file_root</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
+                    <span class="p">(</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_root_paths</span> <span class="k">if</span> <span class="n">md_file</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">r</span><span class="p">)),</span> <span class="kc">None</span>
+                <span class="p">)</span>
+                <span class="k">if</span> <span class="n">file_root</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">is_dot_path</span><span class="p">(</span><span class="n">md_file</span><span class="p">,</span> <span class="n">file_root</span><span class="p">):</span>
+                    <span class="k">continue</span>  <span class="c1"># OKF v0.3 §3.2: not part of the bundle</span>
             <span class="n">all_diagnostics</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">validate_file</span><span class="p">(</span><span class="n">md_file</span><span class="p">,</span> <span class="n">manifest</span><span class="p">,</span> <span class="n">_base_index</span><span class="p">))</span>
 
     <span class="c1"># Reserved hygiene (global check on roots)</span>
