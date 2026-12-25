@@ -18,6 +18,17 @@ Do not manually edit the generated sections.
 
 ---
 
+## v0.7.0 (2026-12-25)
+
+### Feat
+
+- **index**: describe sub-directories in generated indexes
+- add profile defaults shared by every type
+
+### Fix
+
+- **validate**: keep F101 when a profile declares types next to defaults
+
 ## v0.6.0 (2026-12-25)
 
 ### Feat
