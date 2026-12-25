@@ -652,6 +652,30 @@
     <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_effective_type_config</span><span class="p">(</span>
+    <span class="n">val_type</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">ProfileConfig</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">TypeConfig</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return the configuration a concept of this `type` is checked against.</span>
+
+<span class="sd">    A declared type (exact, case-insensitive or alias match) yields its</span>
+<span class="sd">    entry, already merged with `profile.defaults`. An undeclared type yields</span>
+<span class="sd">    `profile.defaults` when set, else None.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        val_type: Value of the type field in the frontmatter.</span>
+<span class="sd">        profile: Profile configuration.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The effective TypeConfig, or None if the type is undeclared and the</span>
+<span class="sd">        profile has no defaults.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">type_key</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_resolve_type</span><span class="p">(</span><span class="n">val_type</span><span class="p">,</span> <span class="n">profile</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">type_key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">profile</span><span class="o">.</span><span class="n">types</span><span class="p">[</span><span class="n">type_key</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">profile</span><span class="o">.</span><span class="n">defaults</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_check_date_fields</span><span class="p">(</span>
     <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">frontmatter</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
@@ -708,6 +732,11 @@
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Diagnostic</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Check profile rules on a concept file.</span>
 
+<span class="sd">    An undeclared type raises F101, unless the profile declares `defaults`</span>
+<span class="sd">    and no types at all: there is then no type list to check against. Either</span>
+<span class="sd">    way, `defaults` applies to every concept, so an undeclared type is still</span>
+<span class="sd">    checked against them (F102, F105).</span>
+
 <span class="sd">    Args:</span>
 <span class="sd">        path: Relative file path.</span>
 <span class="sd">        frontmatter: Parsed frontmatter (not None).</span>
@@ -721,7 +750,7 @@
 
     <span class="n">type_key</span><span class="p">,</span> <span class="n">f106_msg</span> <span class="o">=</span> <span class="n">_resolve_type</span><span class="p">(</span><span class="n">val_type</span><span class="p">,</span> <span class="n">profile</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="n">type_key</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">type_key</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">profile</span><span class="o">.</span><span class="n">types</span> <span class="ow">or</span> <span class="n">profile</span><span class="o">.</span><span class="n">defaults</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">):</span>
         <span class="n">diags</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
             <span class="n">Diagnostic</span><span class="p">(</span>
                 <span class="n">code</span><span class="o">=</span><span class="s2">&quot;F101&quot;</span><span class="p">,</span>
@@ -731,6 +760,10 @@
                 <span class="n">message</span><span class="o">=</span><span class="sa">f</span><span class="s2">&quot;`type` value not in declared types: `</span><span class="si">{</span><span class="n">val_type</span><span class="si">}</span><span class="s2">`&quot;</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
+
+    <span class="c1"># Declared type (already merged with defaults), else the defaults alone</span>
+    <span class="n">type_cfg</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">types</span><span class="p">[</span><span class="n">type_key</span><span class="p">]</span> <span class="k">if</span> <span class="n">type_key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">profile</span><span class="o">.</span><span class="n">defaults</span>
+    <span class="k">if</span> <span class="n">type_cfg</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="c1"># Date fields are profile-wide: S102 does not depend on the type.</span>
         <span class="n">diags</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">_check_date_fields</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">frontmatter</span><span class="p">,</span> <span class="n">profile</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">diags</span>  <span class="c1"># no further type checks without a resolved type</span>
@@ -745,8 +778,6 @@
                 <span class="n">message</span><span class="o">=</span><span class="n">f106_msg</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
-
-    <span class="n">type_cfg</span><span class="p">:</span> <span class="n">TypeConfig</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">types</span><span class="p">[</span><span class="n">type_key</span><span class="p">]</span>
 
     <span class="c1"># F102 — missing required fields (except &quot;type&quot; already checked)</span>
     <span class="k">for</span> <span class="n">req_field</span> <span class="ow">in</span> <span class="n">type_cfg</span><span class="o">.</span><span class="n">required</span><span class="p">:</span>
@@ -1600,10 +1631,11 @@
         <span class="n">profile_diags</span> <span class="o">=</span> <span class="n">check_profile</span><span class="p">(</span><span class="n">rel</span><span class="p">,</span> <span class="n">fm</span><span class="p">,</span> <span class="n">manifest</span><span class="o">.</span><span class="n">profile</span><span class="p">)</span>
         <span class="n">diagnostics</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">profile_diags</span><span class="p">)</span>
         <span class="c1"># Resolve type_cfg for F201 (hygiene unknown fields) and S203</span>
-        <span class="c1"># (status_values override)</span>
-        <span class="n">type_key</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_resolve_type</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">fm</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;type&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)),</span> <span class="n">manifest</span><span class="o">.</span><span class="n">profile</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">type_key</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">resolved_type_cfg</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">profile</span><span class="o">.</span><span class="n">types</span><span class="p">[</span><span class="n">type_key</span><span class="p">]</span>
+        <span class="c1"># (status_values override). Falls back to profile.defaults for an</span>
+        <span class="c1"># undeclared type, so fields allowed by the defaults are known.</span>
+        <span class="n">resolved_type_cfg</span> <span class="o">=</span> <span class="n">_effective_type_config</span><span class="p">(</span>
+            <span class="nb">str</span><span class="p">(</span><span class="n">fm</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;type&quot;</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">)),</span> <span class="n">manifest</span><span class="o">.</span><span class="n">profile</span>
+        <span class="p">)</span>
 
     <span class="c1"># Hygiene</span>
     <span class="k">if</span> <span class="n">manifest</span><span class="o">.</span><span class="n">hygiene</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -1633,7 +1665,7 @@
             <span class="p">)</span>
         <span class="p">)</span>
 
-        <span class="c1"># Unknown fields (only if profile AND resolved type)</span>
+        <span class="c1"># Unknown fields (only if profile AND resolved type or defaults)</span>
         <span class="k">if</span> <span class="n">manifest</span><span class="o">.</span><span class="n">profile</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">resolved_type_cfg</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">diagnostics</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
                 <span class="n">check_hygiene_unknown_fields</span><span class="p">(</span>

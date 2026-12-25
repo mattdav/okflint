@@ -182,8 +182,25 @@
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="okflint.manifest.IndexConfig">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">okflint.manifest.</span></span><span class="sig-name descname"><span class="pre">IndexConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder_main_page</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">root_folder_map</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/okflint/manifest.html#IndexConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#okflint.manifest.IndexConfig" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>Options of the <code class="docutils literal notranslate"><span class="pre">okflint</span> <span class="pre">index</span></code> command (all off by default).</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="okflint.manifest.IndexConfig.folder_main_page">
+<span class="sig-name descname"><span class="pre">folder_main_page</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#okflint.manifest.IndexConfig.folder_main_page" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="okflint.manifest.IndexConfig.root_folder_map">
+<span class="sig-name descname"><span class="pre">root_folder_map</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#okflint.manifest.IndexConfig.root_folder_map" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="okflint.manifest.Manifest">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">okflint.manifest.</span></span><span class="sig-name descname"><span class="pre">Manifest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">okf_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hygiene</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/okflint/manifest.html#Manifest"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#okflint.manifest.Manifest" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">okflint.manifest.</span></span><span class="sig-name descname"><span class="pre">Manifest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">okf_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hygiene</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/okflint/manifest.html#Manifest"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#okflint.manifest.Manifest" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Loaded and validated OKF manifest.</p>
 <dl class="py attribute">
@@ -194,6 +211,11 @@
 <dl class="py attribute">
 <dt class="sig sig-object py" id="okflint.manifest.Manifest.hygiene">
 <span class="sig-name descname"><span class="pre">hygiene</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#okflint.manifest.HygieneConfig" title="okflint.manifest.HygieneConfig"><span class="pre">HygieneConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><a class="headerlink" href="#okflint.manifest.Manifest.hygiene" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="okflint.manifest.Manifest.index">
+<span class="sig-name descname"><span class="pre">index</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#okflint.manifest.IndexConfig" title="okflint.manifest.IndexConfig"><span class="pre">IndexConfig</span></a></span><a class="headerlink" href="#okflint.manifest.Manifest.index" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -228,12 +250,23 @@
 
 <dl class="py class">
 <dt class="sig sig-object py" id="okflint.manifest.ProfileConfig">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">okflint.manifest.</span></span><span class="sig-name descname"><span class="pre">ProfileConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">types</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">date_fields</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/okflint/manifest.html#ProfileConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#okflint.manifest.ProfileConfig" title="Link to this definition"></a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">okflint.manifest.</span></span><span class="sig-name descname"><span class="pre">ProfileConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">types</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">date_fields</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">defaults</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/okflint/manifest.html#ProfileConfig"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#okflint.manifest.ProfileConfig" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>Profile configuration of the documentary base.</p>
+<p><cite>defaults</cite> holds the optional <cite>profile.defaults</cite> block (None when the
+manifest declares none), which applies to every concept. Each entry of
+<cite>types</cite> is already merged with it: <cite>required</cite> and <cite>optional</cite> are
+combined, and a type’s <cite>&lt;field&gt;_values</cite> replaces the default vocabulary
+for that field. A concept whose type is not declared is checked against
+<cite>defaults</cite> alone, on top of the F101 it raises when <cite>types</cite> is not empty.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="okflint.manifest.ProfileConfig.date_fields">
 <span class="sig-name descname"><span class="pre">date_fields</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#okflint.manifest.ProfileConfig.date_fields" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="okflint.manifest.ProfileConfig.defaults">
+<span class="sig-name descname"><span class="pre">defaults</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#okflint.manifest.TypeConfig" title="okflint.manifest.TypeConfig"><span class="pre">TypeConfig</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#okflint.manifest.ProfileConfig.defaults" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">

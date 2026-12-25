@@ -89,6 +89,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">beartype</span><span class="w"> </span><span class="kn">import</span> <span class="n">beartype</span>
 
@@ -121,6 +122,7 @@
     <span class="n">dir_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
     <span class="n">entries</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">IndexEntry</span><span class="p">],</span>
     <span class="n">subdirs</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">subdir_descriptions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Build the OKF §6 markdown body of an index.md for one directory.</span>
 
@@ -134,14 +136,19 @@
 <span class="sd">            on ``entries``/``subdirs``).</span>
 <span class="sd">        entries: Concept files to list.</span>
 <span class="sd">        subdirs: Names of sub-directories that own their own index.md.</span>
+<span class="sd">        subdir_descriptions: Optional description per sub-directory name.</span>
+<span class="sd">            A sub-directory without one is listed without a description.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The markdown body (no frontmatter).</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">del</span> <span class="n">dir_path</span>  <span class="c1"># content is fully determined by entries/subdirs</span>
-    <span class="n">lines</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span>
-        <span class="sa">f</span><span class="s2">&quot;- [</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">/](</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">/index.md)&quot;</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">subdirs</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="nb">str</span><span class="o">.</span><span class="n">lower</span><span class="p">)</span>
-    <span class="p">]</span>
+    <span class="n">descriptions</span> <span class="o">=</span> <span class="n">subdir_descriptions</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="n">lines</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">subdirs</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="nb">str</span><span class="o">.</span><span class="n">lower</span><span class="p">):</span>
+        <span class="n">link</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;- [</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">/](</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">/index.md)&quot;</span>
+        <span class="n">description</span> <span class="o">=</span> <span class="n">descriptions</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">link</span><span class="si">}</span><span class="s2"> — </span><span class="si">{</span><span class="n">description</span><span class="si">}</span><span class="s2">&quot;</span> <span class="k">if</span> <span class="n">description</span> <span class="k">else</span> <span class="n">link</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="n">e</span><span class="o">.</span><span class="n">filename</span><span class="o">.</span><span class="n">lower</span><span class="p">()):</span>
         <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">description</span><span class="p">:</span>
             <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;- [</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">](</span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">filename</span><span class="si">}</span><span class="s2">) — </span><span class="si">{</span><span class="n">entry</span><span class="o">.</span><span class="n">description</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
@@ -170,6 +177,13 @@
 <span class="sd">    directories whose names start with ``.`` are not part of the bundle</span>
 <span class="sd">    (§3.2) and are neither listed nor given an index.</span>
 
+<span class="sd">    Sub-directory entries get a description only when the manifest&#39;s</span>
+<span class="sd">    ``index`` block asks for one. For a direct sub-directory of a root, the</span>
+<span class="sd">    ``root_folder_map`` mapping in that root&#39;s existing index.md</span>
+<span class="sd">    frontmatter comes first. Otherwise, with ``folder_main_page``, the</span>
+<span class="sd">    ``description`` of the sub-directory&#39;s main page ``&lt;folder&gt;/&lt;folder&gt;.md``</span>
+<span class="sd">    is used.</span>
+
 <span class="sd">    Args:</span>
 <span class="sd">        manifest: Loaded and validated OKF manifest.</span>
 
@@ -181,12 +195,18 @@
     <span class="n">log_name</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">reserved_files</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;log&quot;</span><span class="p">,</span> <span class="s2">&quot;log.md&quot;</span><span class="p">)</span>
     <span class="n">reserved</span> <span class="o">=</span> <span class="p">{</span><span class="n">index_name</span><span class="p">,</span> <span class="n">log_name</span><span class="p">}</span>
     <span class="n">skip_dot_paths</span> <span class="o">=</span> <span class="n">okf_at_least</span><span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">resolved_okf_version</span><span class="p">,</span> <span class="s2">&quot;0.3&quot;</span><span class="p">)</span>
+    <span class="n">index_cfg</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">index</span>
 
     <span class="n">result</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
     <span class="k">for</span> <span class="n">root_cfg</span> <span class="ow">in</span> <span class="n">manifest</span><span class="o">.</span><span class="n">base</span><span class="o">.</span><span class="n">roots</span><span class="p">:</span>
         <span class="n">root</span> <span class="o">=</span> <span class="n">root_cfg</span><span class="o">.</span><span class="n">path</span>
         <span class="n">patterns</span> <span class="o">=</span> <span class="n">root_cfg</span><span class="o">.</span><span class="n">exclude_patterns</span>
+        <span class="n">root_map</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">_root_folder_map</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">index_name</span><span class="p">,</span> <span class="n">index_cfg</span><span class="o">.</span><span class="n">root_folder_map</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">index_cfg</span><span class="o">.</span><span class="n">root_folder_map</span>
+            <span class="k">else</span> <span class="p">{}</span>
+        <span class="p">)</span>
 
         <span class="n">dirs</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="n">root</span><span class="p">}</span>
         <span class="k">for</span> <span class="n">md_file</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">&quot;*.md&quot;</span><span class="p">):</span>
@@ -204,11 +224,19 @@
         <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">dirs</span><span class="p">:</span>
             <span class="n">entries</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">IndexEntry</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
             <span class="n">subdirs</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="n">subdir_descriptions</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
 
             <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">d</span><span class="o">.</span><span class="n">iterdir</span><span class="p">():</span>
                 <span class="k">if</span> <span class="n">child</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
                     <span class="k">if</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">dirs</span><span class="p">:</span>
                         <span class="n">subdirs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+                        <span class="n">description</span> <span class="o">=</span> <span class="n">root_map</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">)</span> <span class="k">if</span> <span class="n">d</span> <span class="o">==</span> <span class="n">root</span> <span class="k">else</span> <span class="kc">None</span>
+                        <span class="k">if</span> <span class="n">description</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">index_cfg</span><span class="o">.</span><span class="n">folder_main_page</span><span class="p">:</span>
+                            <span class="n">description</span> <span class="o">=</span> <span class="n">_main_page_description</span><span class="p">(</span>
+                                <span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">patterns</span><span class="p">,</span> <span class="n">reserved</span>
+                            <span class="p">)</span>
+                        <span class="k">if</span> <span class="n">description</span><span class="p">:</span>
+                            <span class="n">subdir_descriptions</span><span class="p">[</span><span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">description</span>
                     <span class="k">continue</span>
                 <span class="k">if</span> <span class="n">child</span><span class="o">.</span><span class="n">suffix</span> <span class="o">!=</span> <span class="s2">&quot;.md&quot;</span> <span class="ow">or</span> <span class="n">child</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">reserved</span><span class="p">:</span>
                     <span class="k">continue</span>
@@ -216,20 +244,18 @@
                     <span class="k">continue</span>
                 <span class="k">if</span> <span class="n">skip_dot_paths</span> <span class="ow">and</span> <span class="n">is_dot_path</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">root</span><span class="p">):</span>
                     <span class="k">continue</span>
-                <span class="n">content</span> <span class="o">=</span> <span class="n">read_markdown</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">&quot;replace&quot;</span><span class="p">)</span>
-                <span class="n">fm</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">parse_frontmatter</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+                <span class="n">fm</span> <span class="o">=</span> <span class="n">_frontmatter_of</span><span class="p">(</span><span class="n">child</span><span class="p">)</span>
                 <span class="n">title</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">fm</span><span class="p">[</span><span class="s2">&quot;title&quot;</span><span class="p">])</span> <span class="k">if</span> <span class="n">fm</span> <span class="ow">and</span> <span class="n">fm</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;title&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="n">child</span><span class="o">.</span><span class="n">stem</span>
-                <span class="n">description</span> <span class="o">=</span> <span class="p">(</span>
-                    <span class="nb">str</span><span class="p">(</span><span class="n">fm</span><span class="p">[</span><span class="s2">&quot;description&quot;</span><span class="p">])</span> <span class="k">if</span> <span class="n">fm</span> <span class="ow">and</span> <span class="n">fm</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;description&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
-                <span class="p">)</span>
                 <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
                     <span class="n">IndexEntry</span><span class="p">(</span>
-                        <span class="n">filename</span><span class="o">=</span><span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">description</span>
+                        <span class="n">filename</span><span class="o">=</span><span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">,</span>
+                        <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span>
+                        <span class="n">description</span><span class="o">=</span><span class="n">_description</span><span class="p">(</span><span class="n">fm</span><span class="p">),</span>
                     <span class="p">)</span>
                 <span class="p">)</span>
 
             <span class="n">index_path</span> <span class="o">=</span> <span class="n">d</span> <span class="o">/</span> <span class="n">index_name</span>
-            <span class="n">body</span> <span class="o">=</span> <span class="n">build_index_content</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">entries</span><span class="p">,</span> <span class="n">subdirs</span><span class="p">)</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="n">build_index_content</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">entries</span><span class="p">,</span> <span class="n">subdirs</span><span class="p">,</span> <span class="n">subdir_descriptions</span><span class="p">)</span>
             <span class="n">header</span> <span class="o">=</span> <span class="n">_existing_root_header</span><span class="p">(</span><span class="n">index_path</span><span class="p">)</span> <span class="k">if</span> <span class="n">d</span> <span class="o">==</span> <span class="n">root</span> <span class="k">else</span> <span class="kc">None</span>
             <span class="n">result</span><span class="p">[</span><span class="n">index_path</span><span class="p">]</span> <span class="o">=</span> <span class="n">header</span> <span class="o">+</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span> <span class="o">+</span> <span class="n">body</span> <span class="k">if</span> <span class="n">header</span> <span class="k">else</span> <span class="n">body</span>
 
@@ -253,6 +279,75 @@
     <span class="k">if</span> <span class="n">block</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="n">block</span> <span class="k">if</span> <span class="n">block</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="n">block</span> <span class="o">+</span> <span class="s2">&quot;</span><span class="se">\n</span><span class="s2">&quot;</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_frontmatter_of</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return the parsed frontmatter of a markdown file, or None.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        path: Markdown file to read (undecodable bytes are replaced).</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The frontmatter mapping, or None if absent or invalid.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">fm</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">parse_frontmatter</span><span class="p">(</span><span class="n">read_markdown</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">&quot;replace&quot;</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">fm</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_description</span><span class="p">(</span><span class="n">fm</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return the ``description`` of a frontmatter as a string, if set.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        fm: Parsed frontmatter, or None.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The description, or None if the field is absent or empty.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">fm</span><span class="p">[</span><span class="s2">&quot;description&quot;</span><span class="p">])</span> <span class="k">if</span> <span class="n">fm</span> <span class="ow">and</span> <span class="n">fm</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;description&quot;</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_main_page_description</span><span class="p">(</span>
+    <span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">patterns</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">reserved</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return the description of a folder&#39;s main page ``&lt;folder&gt;/&lt;folder&gt;.md``.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        folder: Sub-directory to describe.</span>
+<span class="sd">        root: Manifest root the folder belongs to.</span>
+<span class="sd">        patterns: The root&#39;s exclusion patterns.</span>
+<span class="sd">        reserved: Reserved file names (index/log), never a main page.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The main page&#39;s description, or None if the page is missing,</span>
+<span class="sd">        excluded, reserved, or has no description.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="n">main_page</span> <span class="o">=</span> <span class="n">folder</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">folder</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.md&quot;</span>
+    <span class="k">if</span> <span class="n">main_page</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">reserved</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">main_page</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">patterns</span> <span class="ow">and</span> <span class="n">_is_excluded</span><span class="p">(</span><span class="n">main_page</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">patterns</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">_description</span><span class="p">(</span><span class="n">_frontmatter_of</span><span class="p">(</span><span class="n">main_page</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_root_folder_map</span><span class="p">(</span><span class="n">index_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Read the folder description mapping from a root index.md frontmatter.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        index_path: Path of the root index.md.</span>
+<span class="sd">        key: Frontmatter key holding a mapping of folder name to description.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Folder name to description. Empty if the file, its frontmatter or</span>
+<span class="sd">        the key is missing, or if the key is not a mapping. Entries whose</span>
+<span class="sd">        value is not a non-empty string are left out.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">index_path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+        <span class="k">return</span> <span class="p">{}</span>
+    <span class="n">fm</span> <span class="o">=</span> <span class="n">_frontmatter_of</span><span class="p">(</span><span class="n">index_path</span><span class="p">)</span>
+    <span class="n">raw</span> <span class="o">=</span> <span class="n">fm</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span> <span class="k">if</span> <span class="n">fm</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{}</span>
+    <span class="k">return</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="n">k</span><span class="p">):</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">raw</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">and</span> <span class="n">v</span><span class="p">}</span>
 </pre></div>
 
            </div>

@@ -104,13 +104,14 @@
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Wikipedia</span>
 
 <span class="nt">profile</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">defaults</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">type</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">title</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">optional</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">tags</span><span class="p p-Indicator">]</span>
 <span class="w">  </span><span class="nt">types</span><span class="p">:</span>
 <span class="w">    </span><span class="nt">concept</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">type</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">title</span><span class="p p-Indicator">]</span>
-<span class="w">      </span><span class="nt">optional</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">status</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">tags</span><span class="p p-Indicator">]</span>
+<span class="w">      </span><span class="nt">optional</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">status</span><span class="p p-Indicator">]</span>
 <span class="w">      </span><span class="nt">status_values</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">draft</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">validated</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">archived</span><span class="p p-Indicator">]</span>
-<span class="w">    </span><span class="nt">reference</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">required</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">type</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">reference</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{}</span>
 <span class="w">  </span><span class="nt">date_fields</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">created</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">updated</span><span class="p p-Indicator">]</span>
 
 <span class="nt">hygiene</span><span class="p">:</span>
@@ -126,7 +127,7 @@
 </section>
 <section id="sections">
 <h2>Sections<a class="headerlink" href="#sections" title="Link to this heading"></a></h2>
-<dl class="simple">
+<dl>
 <dt><strong>base</strong> (required)</dt><dd><p>Base roots, reserved files, external references.</p>
 </dd>
 <dt><strong>profile</strong> (optional)</dt><dd><p>Concept types with their required/optional fields. Any property may
@@ -134,6 +135,14 @@ declare a controlled vocabulary via a <code class="docutils literal notranslate"
 <code class="docutils literal notranslate"><span class="pre">status_values</span></code> for a <code class="docutils literal notranslate"><span class="pre">status</span></code> property); this only constrains the
 value when the property is present, independently of whether it is
 required or optional.</p>
+<p>An optional <code class="docutils literal notranslate"><span class="pre">defaults</span></code> block takes the same keys as a type (except
+<code class="docutils literal notranslate"><span class="pre">aliases</span></code>) and applies to every concept. A declared type adds to it:
+<code class="docutils literal notranslate"><span class="pre">required</span></code> and <code class="docutils literal notranslate"><span class="pre">optional</span></code> are combined, and a type’s
+<code class="docutils literal notranslate"><span class="pre">&lt;prop&gt;_values</span></code> replaces the default list for that property. A field
+the defaults require cannot be made optional by a type. A concept whose
+<code class="docutils literal notranslate"><span class="pre">type</span></code> is not declared still raises <code class="docutils literal notranslate"><span class="pre">F101</span></code>, and is checked against the
+defaults alone. A base where every page shares one header can declare
+<code class="docutils literal notranslate"><span class="pre">defaults</span></code> and no <code class="docutils literal notranslate"><span class="pre">types</span></code> at all: any <code class="docutils literal notranslate"><span class="pre">type</span></code> is then accepted.</p>
 </dd>
 <dt><strong>hygiene</strong> (optional)</dt><dd><p>Control levels for each rule family: <code class="docutils literal notranslate"><span class="pre">off</span></code> | <code class="docutils literal notranslate"><span class="pre">warn</span></code> | <code class="docutils literal notranslate"><span class="pre">error</span></code>.</p>
 </dd>
