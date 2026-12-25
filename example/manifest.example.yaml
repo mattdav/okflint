@@ -44,6 +44,17 @@ profile:
   # Fields that must be in ISO YYYY-MM-DD format if present (rule S102).
   date_fields: [created, updated]
 
+  # Optional: fields shared by every concept, whatever its type. Same keys as
+  # a type entry below, except aliases. A declared type ADDS to these:
+  # required and optional are combined, and a type's <prop>_values replaces
+  # the default list for that property. A field required here cannot be made
+  # optional by a type. A concept whose type is not declared below still
+  # raises F101, unless no types are declared at all: any type is then
+  # accepted and checked against these alone.
+  # defaults:
+  #   required: [type, created]
+  #   optional: [updated, tags]
+
   # Type-aware vocabulary. Each type declares:
   #   - required        : mandatory frontmatter fields
   #   - optional        : allowed frontmatter fields (optional)
@@ -70,6 +81,18 @@ profile:
     Reference:
       required: [type]
       optional: [updated, tags]
+
+# ---------------------------------------------------------------------------
+# INDEX (optional) — options of `okflint index`. Without this block a
+# sub-directory is listed with no description.
+# ---------------------------------------------------------------------------
+# index:
+#   folder_main_page: true          # describe <folder>/ with the description
+#                                   # of <folder>/<folder>.md
+#   root_folder_map: x-acme-folders # mapping in the root index.md frontmatter:
+#                                   # folder name -> description (direct
+#                                   # sub-directories of the root; wins over
+#                                   # the main page)
 
 # ---------------------------------------------------------------------------
 # HYGIENE (optional) — checks stricter than OKF. Each key: off | warn | error.

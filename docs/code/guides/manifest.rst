@@ -22,13 +22,14 @@ Structure
          - Wikipedia
 
    profile:
+     defaults:
+       required: [type, title]
+       optional: [tags]
      types:
        concept:
-         required: [type, title]
-         optional: [status, tags]
+         optional: [status]
          status_values: [draft, validated, archived]
-       reference:
-         required: [type]
+       reference: {}
      date_fields: [created, updated]
 
    hygiene:
@@ -52,6 +53,15 @@ Sections
    ``status_values`` for a ``status`` property); this only constrains the
    value when the property is present, independently of whether it is
    required or optional.
+
+   An optional ``defaults`` block takes the same keys as a type (except
+   ``aliases``) and applies to every concept. A declared type adds to it:
+   ``required`` and ``optional`` are combined, and a type's
+   ``<prop>_values`` replaces the default list for that property. A field
+   the defaults require cannot be made optional by a type. A concept whose
+   ``type`` is not declared still raises ``F101``, and is checked against the
+   defaults alone. A base where every page shares one header can declare
+   ``defaults`` and no ``types`` at all: any ``type`` is then accepted.
 
 **hygiene** (optional)
    Control levels for each rule family: ``off`` | ``warn`` | ``error``.

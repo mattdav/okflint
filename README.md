@@ -359,6 +359,36 @@ okflint index --vault ./okf-vault.json --apply
 `index` is idempotent: running `--apply` twice in a row writes nothing the
 second time.
 
+**Folder descriptions (opt-in).** By default a sub-directory is listed as
+`- [name/](name/index.md)` with no description. OKF §8 says index entries
+SHOULD carry a description, so an optional `index` block in the manifest
+can add one, written as `- [name/](name/index.md) — description`:
+
+```yaml
+index:
+  # Describe a sub-directory with the `description` of its main page,
+  # <folder>/<folder>.md (for example decisions/decisions.md).
+  folder_main_page: true
+  # Name of a mapping in the root index.md frontmatter that describes the
+  # root's direct sub-directories, by folder name.
+  root_folder_map: x-acme-folders
+```
+
+```yaml
+# root index.md frontmatter, with root_folder_map: x-acme-folders
+---
+x-acme-folders:
+  metrics: Sanctioned metric definitions.
+  tables: One page per warehouse table.
+---
+```
+
+For a direct sub-directory of a root, the root map wins; otherwise the main
+page is used. A folder with neither is listed without a description, and a
+manifest without an `index` block produces the same output as before. The
+map lives in the root `index.md` frontmatter, so the base must allow that
+key there (`R001`).
+
 ---
 
 ## Development

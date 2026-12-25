@@ -102,3 +102,41 @@ def hygiene_manifest(tmp_path: Path) -> tuple[Path, Path]:
     }
     manifest_path.write_text(yaml.dump(data, allow_unicode=True), encoding="utf-8")
     return manifest_path, root
+
+
+@pytest.fixture
+def defaults_manifest(tmp_path: Path) -> tuple[Path, Path]:
+    """Manifest with profile.defaults, one type adding a field, F201 on."""
+    root = tmp_path / "root"
+    root.mkdir()
+    manifest_path = tmp_path / "manifest.yaml"
+    data = _base_manifest_dict(root)
+    data["profile"] = {
+        "date_fields": ["stale_after"],
+        "defaults": {
+            "required": ["type", "title", "status", "stale_after"],
+            "optional": ["tags"],
+            "status_values": ["draft", "stable", "deprecated"],
+        },
+        "types": {
+            "Decision": {
+                "required": ["decided_by"],
+                "aliases": ["adr"],
+            },
+        },
+    }
+    data["hygiene"] = {"broken_links": "off", "unknown_fields": "warn"}
+    manifest_path.write_text(yaml.dump(data, allow_unicode=True), encoding="utf-8")
+    return manifest_path, root
+
+
+@pytest.fixture
+def defaults_only_manifest(
+    defaults_manifest: tuple[Path, Path],
+) -> tuple[Path, Path]:
+    """Same as `defaults_manifest`, with no declared types."""
+    manifest_path, root = defaults_manifest
+    data = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    del data["profile"]["types"]
+    manifest_path.write_text(yaml.dump(data, allow_unicode=True), encoding="utf-8")
+    return manifest_path, root
