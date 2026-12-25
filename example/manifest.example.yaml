@@ -82,6 +82,18 @@ profile:
       optional: [updated, tags]
 
 # ---------------------------------------------------------------------------
+# INDEX (optional) — options of `okflint index`. Without this block a
+# sub-directory is listed with no description.
+# ---------------------------------------------------------------------------
+# index:
+#   folder_main_page: true          # describe <folder>/ with the description
+#                                   # of <folder>/<folder>.md
+#   root_folder_map: x-acme-folders # mapping in the root index.md frontmatter:
+#                                   # folder name -> description (direct
+#                                   # sub-directories of the root; wins over
+#                                   # the main page)
+
+# ---------------------------------------------------------------------------
 # HYGIENE (optional) — checks stricter than OKF. Each key: off | warn | error.
 # OKF requires tolerance of these cases: defaults are therefore `off` or `warn`,
 # never enforced.

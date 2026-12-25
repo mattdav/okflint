@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from okflint.manifest import (
+    IndexConfig,
     ManifestError,
     RootConfig,
     TypeConfig,
@@ -732,4 +733,61 @@ class TestProfileDefaults:
     ) -> None:
         f = _write_profile_manifest(tmp_path, "profile:\n  types:\n")
         with pytest.raises(ManifestError, match="profile.types must be a mapping"):
+            load_manifest(f)
+
+
+# ---------------------------------------------------------------------------
+# index block
+# ---------------------------------------------------------------------------
+
+
+class TestLoadManifestIndexConfig:
+    def _write(self, tmp_path: Path, index_yaml: str) -> Path:
+        root = tmp_path / "root"
+        root.mkdir(exist_ok=True)
+        f = tmp_path / "m.yaml"
+        f.write_text(
+            "base:\n"
+            "  roots:\n"
+            f"    - path: '{root.as_posix()}'\n"
+            "  reserved_files:\n"
+            "    index: index.md\n"
+            "    log: log.md\n" + index_yaml,
+            encoding="utf-8",
+        )
+        return f
+
+    def test_load_manifest_index_absent_defaults_off(self, tmp_path: Path) -> None:
+        manifest = load_manifest(self._write(tmp_path, ""))
+        assert manifest.index == IndexConfig()
+        assert manifest.index.folder_main_page is False
+        assert manifest.index.root_folder_map is None
+
+    def test_load_manifest_index_values_parsed(self, tmp_path: Path) -> None:
+        f = self._write(
+            tmp_path,
+            "index:\n  folder_main_page: true\n  root_folder_map: x-acme-folders\n",
+        )
+        manifest = load_manifest(f)
+        assert manifest.index == IndexConfig(
+            folder_main_page=True, root_folder_map="x-acme-folders"
+        )
+
+    def test_load_manifest_index_not_mapping_raises(self, tmp_path: Path) -> None:
+        with pytest.raises(ManifestError, match="index must be a mapping"):
+            load_manifest(self._write(tmp_path, "index: [a]\n"))
+
+    def test_load_manifest_index_folder_main_page_not_bool_raises(
+        self, tmp_path: Path
+    ) -> None:
+        f = self._write(tmp_path, "index:\n  folder_main_page: 'yes please'\n")
+        with pytest.raises(ManifestError, match="folder_main_page"):
+            load_manifest(f)
+
+    @pytest.mark.parametrize("value", ["''", "42", "[a]"])
+    def test_load_manifest_index_root_folder_map_invalid_raises(
+        self, tmp_path: Path, value: str
+    ) -> None:
+        f = self._write(tmp_path, f"index:\n  root_folder_map: {value}\n")
+        with pytest.raises(ManifestError, match="root_folder_map"):
             load_manifest(f)

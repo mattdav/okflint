@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -89,6 +89,18 @@ class BaseConfig:
 
 
 @dataclass
+class IndexConfig:
+    """Options of the ``okflint index`` command (all off by default)."""
+
+    # Describe a sub-directory with the `description` of its main page,
+    # `<folder>/<folder>.md`.
+    folder_main_page: bool = False
+    # Name of a mapping in the root index.md frontmatter that gives the
+    # description of each direct sub-directory of that root.
+    root_folder_map: str | None = None
+
+
+@dataclass
 class Manifest:
     """Loaded and validated OKF manifest."""
 
@@ -96,6 +108,7 @@ class Manifest:
     base: BaseConfig
     profile: ProfileConfig | None
     hygiene: HygieneConfig | None
+    index: IndexConfig = field(default_factory=IndexConfig)
 
     @property
     def resolved_okf_version(self) -> str:
@@ -454,6 +467,37 @@ def _parse_hygiene(raw: Any) -> HygieneConfig:
     )
 
 
+def _parse_index(raw: Any) -> IndexConfig:
+    """Parse the index configuration from raw YAML.
+
+    Args:
+        raw: Raw value of the index block from the YAML.
+
+    Returns:
+        Validated IndexConfig.
+
+    Raises:
+        ManifestError: If the block or one of its fields is malformed.
+    """
+    if not isinstance(raw, dict):
+        raise ManifestError("index must be a mapping.")
+
+    folder_main_page = raw.get("folder_main_page", False)
+    if not isinstance(folder_main_page, bool):
+        raise ManifestError("index.folder_main_page must be true or false.")
+
+    root_folder_map = raw.get("root_folder_map")
+    if root_folder_map is not None and (
+        not isinstance(root_folder_map, str) or not root_folder_map
+    ):
+        raise ManifestError("index.root_folder_map must be a non-empty string.")
+
+    return IndexConfig(
+        folder_main_page=folder_main_page,
+        root_folder_map=root_folder_map,
+    )
+
+
 @beartype
 def load_manifest(path: Path) -> Manifest:
     """Load and validate an OKF YAML manifest.
@@ -569,9 +613,15 @@ def load_manifest(path: Path) -> Manifest:
     if "hygiene" in data:
         hygiene = _parse_hygiene(data["hygiene"])
 
+    # index (optional)
+    index = IndexConfig()
+    if "index" in data:
+        index = _parse_index(data["index"])
+
     return Manifest(
         okf_version=okf_version,
         base=base_config,
         profile=profile,
         hygiene=hygiene,
+        index=index,
     )

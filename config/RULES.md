@@ -807,3 +807,9 @@ root `index.md` (`okf_version`, or OKF v0.3 bundle metadata) is kept byte for
 byte at the top of the regenerated file (OKF v0.3 §8.1: producers that
 regenerate `index.md` MUST keep it). It introduces no new rule, it only
 produces output that satisfies the existing one.
+
+The optional `index` block of the manifest (`folder_main_page`,
+`root_folder_map`) only adds descriptions to sub-directory entries in the
+index body; it adds no frontmatter. `root_folder_map` reads its mapping from
+the existing root `index.md` frontmatter, which `R001` must allow: use an
+`x-` key on an OKF v0.3 base.

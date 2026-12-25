@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from beartype import beartype
 
@@ -35,6 +36,7 @@ def build_index_content(
     dir_path: Path,
     entries: list[IndexEntry],
     subdirs: list[str],
+    subdir_descriptions: dict[str, str] | None = None,
 ) -> str:
     """Build the OKF §6 markdown body of an index.md for one directory.
 
@@ -48,14 +50,19 @@ def build_index_content(
             on ``entries``/``subdirs``).
         entries: Concept files to list.
         subdirs: Names of sub-directories that own their own index.md.
+        subdir_descriptions: Optional description per sub-directory name.
+            A sub-directory without one is listed without a description.
 
     Returns:
         The markdown body (no frontmatter).
     """
     del dir_path  # content is fully determined by entries/subdirs
-    lines: list[str] = [
-        f"- [{name}/]({name}/index.md)" for name in sorted(subdirs, key=str.lower)
-    ]
+    descriptions = subdir_descriptions or {}
+    lines: list[str] = []
+    for name in sorted(subdirs, key=str.lower):
+        link = f"- [{name}/]({name}/index.md)"
+        description = descriptions.get(name)
+        lines.append(f"{link} — {description}" if description else link)
     for entry in sorted(entries, key=lambda e: e.filename.lower()):
         if entry.description:
             lines.append(f"- [{entry.title}]({entry.filename}) — {entry.description}")
@@ -81,6 +88,13 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
     directories whose names start with ``.`` are not part of the bundle
     (§3.2) and are neither listed nor given an index.
 
+    Sub-directory entries get a description only when the manifest's
+    ``index`` block asks for one. For a direct sub-directory of a root, the
+    ``root_folder_map`` mapping in that root's existing index.md
+    frontmatter comes first. Otherwise, with ``folder_main_page``, the
+    ``description`` of the sub-directory's main page ``<folder>/<folder>.md``
+    is used.
+
     Args:
         manifest: Loaded and validated OKF manifest.
 
@@ -92,12 +106,18 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
     log_name = manifest.base.reserved_files.get("log", "log.md")
     reserved = {index_name, log_name}
     skip_dot_paths = okf_at_least(manifest.resolved_okf_version, "0.3")
+    index_cfg = manifest.index
 
     result: dict[Path, str] = {}
 
     for root_cfg in manifest.base.roots:
         root = root_cfg.path
         patterns = root_cfg.exclude_patterns
+        root_map = (
+            _root_folder_map(root / index_name, index_cfg.root_folder_map)
+            if index_cfg.root_folder_map
+            else {}
+        )
 
         dirs: set[Path] = {root}
         for md_file in root.rglob("*.md"):
@@ -115,11 +135,19 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
         for d in dirs:
             entries: list[IndexEntry] = []
             subdirs: list[str] = []
+            subdir_descriptions: dict[str, str] = {}
 
             for child in d.iterdir():
                 if child.is_dir():
                     if child in dirs:
                         subdirs.append(child.name)
+                        description = root_map.get(child.name) if d == root else None
+                        if description is None and index_cfg.folder_main_page:
+                            description = _main_page_description(
+                                child, root, patterns, reserved
+                            )
+                        if description:
+                            subdir_descriptions[child.name] = description
                     continue
                 if child.suffix != ".md" or child.name in reserved:
                     continue
@@ -127,20 +155,18 @@ def generate_indexes(manifest: Manifest) -> dict[Path, str]:
                     continue
                 if skip_dot_paths and is_dot_path(child, root):
                     continue
-                content = read_markdown(child, errors="replace")
-                fm, _ = parse_frontmatter(content)
+                fm = _frontmatter_of(child)
                 title = str(fm["title"]) if fm and fm.get("title") else child.stem
-                description = (
-                    str(fm["description"]) if fm and fm.get("description") else None
-                )
                 entries.append(
                     IndexEntry(
-                        filename=child.name, title=title, description=description
+                        filename=child.name,
+                        title=title,
+                        description=_description(fm),
                     )
                 )
 
             index_path = d / index_name
-            body = build_index_content(d, entries, subdirs)
+            body = build_index_content(d, entries, subdirs, subdir_descriptions)
             header = _existing_root_header(index_path) if d == root else None
             result[index_path] = header + "\n" + body if header else body
 
@@ -163,3 +189,72 @@ def _existing_root_header(index_path: Path) -> str | None:
     if block is None:
         return None
     return block if block.endswith("\n") else block + "\n"
+
+
+def _frontmatter_of(path: Path) -> dict[str, Any] | None:
+    """Return the parsed frontmatter of a markdown file, or None.
+
+    Args:
+        path: Markdown file to read (undecodable bytes are replaced).
+
+    Returns:
+        The frontmatter mapping, or None if absent or invalid.
+    """
+    fm, _ = parse_frontmatter(read_markdown(path, errors="replace"))
+    return fm
+
+
+def _description(fm: dict[str, Any] | None) -> str | None:
+    """Return the ``description`` of a frontmatter as a string, if set.
+
+    Args:
+        fm: Parsed frontmatter, or None.
+
+    Returns:
+        The description, or None if the field is absent or empty.
+    """
+    return str(fm["description"]) if fm and fm.get("description") else None
+
+
+def _main_page_description(
+    folder: Path, root: Path, patterns: list[str], reserved: set[str]
+) -> str | None:
+    """Return the description of a folder's main page ``<folder>/<folder>.md``.
+
+    Args:
+        folder: Sub-directory to describe.
+        root: Manifest root the folder belongs to.
+        patterns: The root's exclusion patterns.
+        reserved: Reserved file names (index/log), never a main page.
+
+    Returns:
+        The main page's description, or None if the page is missing,
+        excluded, reserved, or has no description.
+    """
+    main_page = folder / f"{folder.name}.md"
+    if main_page.name in reserved or not main_page.is_file():
+        return None
+    if patterns and _is_excluded(main_page, root, patterns):
+        return None
+    return _description(_frontmatter_of(main_page))
+
+
+def _root_folder_map(index_path: Path, key: str) -> dict[str, str]:
+    """Read the folder description mapping from a root index.md frontmatter.
+
+    Args:
+        index_path: Path of the root index.md.
+        key: Frontmatter key holding a mapping of folder name to description.
+
+    Returns:
+        Folder name to description. Empty if the file, its frontmatter or
+        the key is missing, or if the key is not a mapping. Entries whose
+        value is not a non-empty string are left out.
+    """
+    if not index_path.is_file():
+        return {}
+    fm = _frontmatter_of(index_path)
+    raw = fm.get(key) if fm else None
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): v for k, v in raw.items() if isinstance(v, str) and v}
