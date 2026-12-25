@@ -280,12 +280,40 @@ Only fired when the manifest declares a `profile` block. These rules encode
 They are not OKF in the strict sense — they are the contractual refinement you
 chose, and that `okflint` helps you uphold.
 
+### Profile defaults
+
+`profile.defaults` declares fields that apply to every concept, whatever its
+`type`. It takes the same keys as a type entry (`required`, `optional`,
+`<prop>_values`), except `aliases`.
+
+```yaml
+profile:
+  defaults:
+    required: [type, title, status]
+    optional: [tags]
+    status_values: [draft, stable, deprecated]
+  types:
+    Decision:
+      required: [decided_by]   # adds to the defaults
+```
+
+- **Declared type**: its entry adds to the defaults. `required` and `optional`
+  are combined; a field optional in the defaults may become required in a
+  type, but a field the defaults require cannot be made optional (manifest
+  error). A type's `<prop>_values` replaces the default vocabulary for that
+  property; the other default vocabularies still apply.
+- **Undeclared type**: no `F101`. The concept is checked against the
+  defaults alone (`F102`, `F105`, and `F201` when `unknown_fields` is on).
+
+Without `defaults`, profile rules behave as before.
+
 ### `F101` — `type` value not in declared types
 
 **Severity**: error
 
 A concept's `type` must be one of the types declared in `profile.types`.
-(Only fires if the profile declares a list of types.)
+Never fires when the profile declares `defaults`: an undeclared type is then
+checked against the defaults instead (see [Profile defaults](#profile-defaults)).
 
 **Fix**: use a declared type, or add the type to the manifest if it is legitimate.
 
@@ -294,7 +322,8 @@ A concept's `type` must be one of the types declared in `profile.types`.
 **Severity**: error
 
 Each type declares its `required` fields. A concept of that type must carry
-all of them.
+all of them, together with the fields `profile.defaults.required` lists. A
+concept of an undeclared type must carry the default required fields.
 
 ```yaml
 # profile.types.Decision.required = [type, status, created]
@@ -314,7 +343,9 @@ status: Accepted
 Any property may declare a controlled vocabulary by adding a `<prop>_values`
 key alongside `required`/`optional` in the type's configuration (e.g.
 `status_values` constrains a `status` property). When the property is present
-on a concept of that type, its value must belong to the declared list. This is
+on a concept of that type, its value must belong to the declared list. A
+`<prop>_values` key in `profile.defaults` applies to every concept, unless
+the concept's type declares its own list for that property. This is
 orthogonal to presence: whether the property is required, optional, or absent
 from a concept is governed solely by `required`/`optional` (and, for unlisted
 fields, by the `unknown_fields` hygiene setting).
@@ -439,7 +470,11 @@ A concept carries a frontmatter field absent from `required ∪ optional` for it
 type. OKF explicitly allows additional fields (§4.1: *« Producers MAY include any
 additional keys »*) and forbids rejecting for this — so never an error. But as a
 warning, the rule catches typos (`tag:` instead of `tags:`) and silent schema
-drift. Only fires if a profile declares the relevant type.
+drift. Only fires if a profile declares the relevant type, or declares
+`defaults` (an undeclared type is then checked against
+`defaults.required ∪ defaults.optional`). Fields listed only in
+`profile.date_fields` are not part of this set: list them in `required` or
+`optional` as well.
 
 **Fix**: fix the field name, add it to `optional` in the manifest if legitimate,
 or leave `unknown_fields: off` if the base intentionally allows free fields.
@@ -453,7 +488,8 @@ OKF v0.2's default `status` vocabulary is a SHOULD-level recommendation
 ([SPEC-002](../docs/specs/SPEC-002_okf-v0.2.md) §5.4, not among §11's three
 MUSTs), not a structural requirement. It only fires when `status` is present.
 **Never fires** if the manifest declares a `status_values` controlled
-vocabulary for the concept's type (`F105`, Stage 2): the producer's profile
+vocabulary for the concept's type or in `profile.defaults` (`F105`, Stage 2):
+the producer's profile
 overrides the spec's default. Only fires on a base whose resolved
 `okf_version` is `"0.2"` or later.
 

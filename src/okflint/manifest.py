@@ -27,10 +27,19 @@ class TypeConfig:
 
 @dataclass
 class ProfileConfig:
-    """Profile configuration of the documentary base."""
+    """Profile configuration of the documentary base.
+
+    `defaults` holds the optional `profile.defaults` block (None when the
+    manifest declares none), which applies to every concept. Each entry of
+    `types` is already merged with it: `required` and `optional` are
+    combined, and a type's `<field>_values` replaces the default vocabulary
+    for that field. A concept whose type is not declared is checked against
+    `defaults` alone instead of raising F101.
+    """
 
     types: dict[str, TypeConfig]
     date_fields: list[str]
+    defaults: TypeConfig | None = None
 
 
 @dataclass
@@ -182,39 +191,50 @@ def _coerce_level(value: Any, key: str) -> Literal["off", "warn", "error"]:
     )
 
 
-def _parse_type_config(name: str, raw: Any) -> TypeConfig:
-    """Parse the configuration of a type from raw YAML.
+def _parse_type_config(
+    label: str,
+    raw: Any,
+    *,
+    inherited_props: frozenset[str] = frozenset(),
+    allow_aliases: bool = True,
+) -> TypeConfig:
+    """Parse a type entry (or the defaults block) from raw YAML.
 
     Args:
-        name: Canonical name of the type (for error messages).
+        label: Manifest path of the entry, used in error messages
+            (e.g. `profile.types.Decision` or `profile.defaults`).
         raw: Raw value from the YAML.
+        inherited_props: Properties declared by `profile.defaults`. A
+            `<prop>_values` key may name one of them as well as the entry's
+            own `required`/`optional` properties.
+        allow_aliases: Whether the `aliases` key is accepted. False for
+            `profile.defaults`, which names no type.
 
     Returns:
-        Validated TypeConfig.
+        Validated TypeConfig, not yet merged with any defaults.
 
     Raises:
         ManifestError: If the configuration is invalid.
     """
     if not isinstance(raw, dict):
-        raise ManifestError(f"profile.types.{name} must be a mapping.")
+        raise ManifestError(f"{label} must be a mapping.")
 
     required = raw.get("required", [])
     if not isinstance(required, list) or not all(isinstance(s, str) for s in required):
-        raise ManifestError(f"profile.types.{name}.required must be a list of strings.")
+        raise ManifestError(f"{label}.required must be a list of strings.")
 
     optional = raw.get("optional", [])
     if not isinstance(optional, list) or not all(isinstance(s, str) for s in optional):
-        raise ManifestError(f"profile.types.{name}.optional must be a list of strings.")
+        raise ManifestError(f"{label}.optional must be a list of strings.")
 
     # Check required ∩ optional = ∅
     overlap = set(required) & set(optional)
     if overlap:
         raise ManifestError(
-            f"profile.types.{name}: fields present in both required and optional: "
-            f"{sorted(overlap)}"
+            f"{label}: fields present in both required and optional: {sorted(overlap)}"
         )
 
-    known_props = set(required) | set(optional)
+    known_props = set(required) | set(optional) | inherited_props
 
     # Any key ending in `_values` declares a controlled vocabulary for the
     # property named by its prefix (e.g. `priority_values` → property `priority`).
@@ -225,26 +245,71 @@ def _parse_type_config(name: str, raw: Any) -> TypeConfig:
         prop = key[: -len("_values")]
         if prop not in known_props:
             raise ManifestError(
-                f"profile.types.{name}: _values declared for an undeclared "
-                f"property: {prop}"
+                f"{label}: _values declared for an undeclared property: {prop}"
             )
         if not isinstance(raw_values, list) or not all(
             isinstance(s, str) for s in raw_values
         ):
-            raise ManifestError(
-                f"profile.types.{name}.{key} must be a list of strings."
-            )
+            raise ManifestError(f"{label}.{key} must be a list of strings.")
         controlled_values[prop] = list(raw_values)
 
+    if not allow_aliases and "aliases" in raw:
+        raise ManifestError(
+            f"{label}.aliases is not allowed: aliases belong to a named type."
+        )
     aliases = raw.get("aliases", [])
     if not isinstance(aliases, list) or not all(isinstance(s, str) for s in aliases):
-        raise ManifestError(f"profile.types.{name}.aliases must be a list of strings.")
+        raise ManifestError(f"{label}.aliases must be a list of strings.")
 
     return TypeConfig(
         required=list(required),
         optional=list(optional),
         controlled_values=controlled_values,
         aliases=list(aliases),
+    )
+
+
+def _merge_with_defaults(
+    name: str, defaults: TypeConfig, own: TypeConfig
+) -> TypeConfig:
+    """Merge a type entry onto `profile.defaults`.
+
+    Merge rule: `required` is the union of both lists; `optional` is the
+    union of both lists minus anything required (so a type may promote an
+    optional default to required). A type's `<field>_values` replaces the
+    default vocabulary for that field; other default vocabularies carry
+    over. Aliases come from the type alone.
+
+    Args:
+        name: Canonical name of the type (for error messages).
+        defaults: Parsed `profile.defaults`.
+        own: Parsed type entry, before merging.
+
+    Returns:
+        The effective TypeConfig for this type.
+
+    Raises:
+        ManifestError: If the type lists as optional a field the defaults
+            require (a type can add requirements, not relax them).
+    """
+    relaxed = set(defaults.required) & set(own.optional)
+    if relaxed:
+        raise ManifestError(
+            f"profile.types.{name}: fields required by profile.defaults "
+            f"cannot be made optional: {sorted(relaxed)}"
+        )
+
+    required = list(dict.fromkeys([*defaults.required, *own.required]))
+    optional = [
+        f
+        for f in dict.fromkeys([*defaults.optional, *own.optional])
+        if f not in required
+    ]
+    return TypeConfig(
+        required=required,
+        optional=optional,
+        controlled_values={**defaults.controlled_values, **own.controlled_values},
+        aliases=list(own.aliases),
     )
 
 
@@ -255,7 +320,8 @@ def _parse_profile(raw: Any) -> ProfileConfig:
         raw: Raw value of the profile block from the YAML.
 
     Returns:
-        Validated ProfileConfig.
+        Validated ProfileConfig. When `profile.defaults` is present, each
+        entry of `types` is returned already merged with it.
 
     Raises:
         ManifestError: If the configuration is invalid.
@@ -263,14 +329,33 @@ def _parse_profile(raw: Any) -> ProfileConfig:
     if not isinstance(raw, dict):
         raise ManifestError("profile must be a mapping.")
 
+    defaults: TypeConfig | None = None
+    if "defaults" in raw:
+        defaults = _parse_type_config(
+            "profile.defaults", raw["defaults"], allow_aliases=False
+        )
+    inherited_props: frozenset[str] = (
+        frozenset(defaults.required) | frozenset(defaults.optional)
+        if defaults is not None
+        else frozenset()
+    )
+
     raw_types = raw.get("types", {})
+    if raw_types is None and defaults is not None:
+        # `types:` left empty next to `defaults` reads as "no types".
+        raw_types = {}
     if not isinstance(raw_types, dict):
         raise ManifestError("profile.types must be a mapping.")
 
-    types: dict[str, TypeConfig] = {
-        str(type_name): _parse_type_config(str(type_name), type_raw)
-        for type_name, type_raw in raw_types.items()
-    }
+    types: dict[str, TypeConfig] = {}
+    for type_name, type_raw in raw_types.items():
+        name = str(type_name)
+        own = _parse_type_config(
+            f"profile.types.{name}", type_raw, inherited_props=inherited_props
+        )
+        types[name] = (
+            own if defaults is None else _merge_with_defaults(name, defaults, own)
+        )
 
     date_fields_raw = raw.get("date_fields", [])
     if not isinstance(date_fields_raw, list) or not all(
@@ -281,6 +366,7 @@ def _parse_profile(raw: Any) -> ProfileConfig:
     return ProfileConfig(
         types=types,
         date_fields=list(date_fields_raw),
+        defaults=defaults,
     )
 
 

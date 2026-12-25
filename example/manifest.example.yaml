@@ -44,6 +44,16 @@ profile:
   # Fields that must be in ISO YYYY-MM-DD format if present (rule S102).
   date_fields: [created, updated]
 
+  # Optional: fields shared by every concept, whatever its type. Same keys as
+  # a type entry below, except aliases. A declared type ADDS to these:
+  # required and optional are combined, and a type's <prop>_values replaces
+  # the default list for that property. A field required here cannot be made
+  # optional by a type. With defaults set, a concept whose type is not
+  # declared below is accepted (no F101) and checked against these alone.
+  # defaults:
+  #   required: [type, created]
+  #   optional: [updated, tags]
+
   # Type-aware vocabulary. Each type declares:
   #   - required        : mandatory frontmatter fields
   #   - optional        : allowed frontmatter fields (optional)

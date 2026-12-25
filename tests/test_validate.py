@@ -2335,3 +2335,191 @@ class TestDotPathsOkfV03:
             ".github/PULL_REQUEST_TEMPLATE.md",
         ]
         assert code == 1
+
+
+# ---------------------------------------------------------------------------
+# profile.defaults — F101 / F102 / F105 / F201 with shared defaults
+# ---------------------------------------------------------------------------
+
+_DEFAULTS_HEADER = {
+    "title": "A page",
+    "status": "draft",
+    "stale_after": "2027-01-01",
+}
+
+
+class TestProfileDefaults:
+    def test_check_profile_undeclared_type_with_defaults_no_f101(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile(
+            "doc.md", {"type": "Glossary", **_DEFAULTS_HEADER}, m.profile
+        )
+        assert diags == []
+
+    def test_check_profile_undeclared_type_missing_default_field_f102(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        fm = {"type": "Glossary", **_DEFAULTS_HEADER}
+        del fm["title"]
+        diags = check_profile("doc.md", fm, m.profile)
+        assert _codes(diags) == ["F102"]
+        assert "`title`" in diags[0].message
+
+    def test_check_profile_undeclared_type_disallowed_default_value_f105(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile(
+            "doc.md",
+            {"type": "Glossary", **_DEFAULTS_HEADER, "status": "final"},
+            m.profile,
+        )
+        assert _codes(diags) == ["F105"]
+
+    def test_check_profile_undeclared_type_bad_date_field_s102(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile(
+            "doc.md",
+            {"type": "Glossary", **_DEFAULTS_HEADER, "stale_after": "2027-1-1"},
+            m.profile,
+        )
+        assert _codes(diags) == ["S102"]
+
+    def test_check_profile_declared_type_requires_defaults_and_own_fields(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile("doc.md", {"type": "Decision", "title": "x"}, m.profile)
+        missing = sorted(d.message for d in diags if d.code == "F102")
+        assert missing == [
+            "missing required field: `decided_by`",
+            "missing required field: `stale_after`",
+            "missing required field: `status`",
+        ]
+
+    def test_check_profile_declared_type_complete_header_passes(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile(
+            "doc.md",
+            {"type": "Decision", **_DEFAULTS_HEADER, "decided_by": "board"},
+            m.profile,
+        )
+        assert diags == []
+
+    def test_check_profile_declared_type_inherits_default_values_f105(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile(
+            "doc.md",
+            {
+                "type": "Decision",
+                **_DEFAULTS_HEADER,
+                "decided_by": "board",
+                "status": "final",
+            },
+            m.profile,
+        )
+        assert _codes(diags) == ["F105"]
+
+    def test_check_profile_alias_with_defaults_still_f106(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile(
+            "doc.md",
+            {"type": "adr", **_DEFAULTS_HEADER, "decided_by": "board"},
+            m.profile,
+        )
+        assert _codes(diags) == ["F106"]
+
+    def test_check_profile_without_defaults_unknown_type_still_f101(
+        self, profile_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = profile_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        assert m.profile.defaults is None
+        diags = check_profile("doc.md", {"type": "Glossary"}, m.profile)
+        assert _codes(diags) == ["F101"]
+
+    def test_validate_file_undeclared_type_default_fields_not_f201(
+        self,
+        defaults_manifest: tuple[Path, Path],
+        make_md: Callable[[Path, str], Path],
+    ) -> None:
+        manifest_path, root = defaults_manifest
+        m = load_manifest(manifest_path)
+        base_index = build_file_index([r.path for r in m.base.roots])
+        f = make_md(
+            root / "page.md",
+            "---\ntype: Glossary\ntitle: A page\nstatus: draft\n"
+            "stale_after: 2027-01-01\ntags: [x]\n---\n# Title\n",
+        )
+        assert validate_file(f, m, base_index) == []
+
+    def test_validate_file_undeclared_type_unknown_field_f201(
+        self,
+        defaults_manifest: tuple[Path, Path],
+        make_md: Callable[[Path, str], Path],
+    ) -> None:
+        manifest_path, root = defaults_manifest
+        m = load_manifest(manifest_path)
+        base_index = build_file_index([r.path for r in m.base.roots])
+        f = make_md(
+            root / "page.md",
+            "---\ntype: Glossary\ntitle: A page\nstatus: draft\n"
+            "stale_after: 2027-01-01\nowner_typo: x\n---\n# Title\n",
+        )
+        diags = validate_file(f, m, base_index)
+        assert _codes(diags) == ["F201"]
+        assert diags[0].severity == "warning"
+
+    def test_validate_file_declared_type_own_field_not_f201(
+        self,
+        defaults_manifest: tuple[Path, Path],
+        make_md: Callable[[Path, str], Path],
+    ) -> None:
+        manifest_path, root = defaults_manifest
+        m = load_manifest(manifest_path)
+        base_index = build_file_index([r.path for r in m.base.roots])
+        f = make_md(
+            root / "decision.md",
+            "---\ntype: Decision\ntitle: A page\nstatus: draft\n"
+            "stale_after: 2027-01-01\ndecided_by: board\ntags: [x]\n---\n# Title\n",
+        )
+        assert validate_file(f, m, base_index) == []
+
+    def test_run_validate_undeclared_type_missing_field_exit_1(
+        self,
+        defaults_manifest: tuple[Path, Path],
+        make_md: Callable[[Path, str], Path],
+    ) -> None:
+        manifest_path, root = defaults_manifest
+        make_md(root / "page.md", "---\ntype: Strategy\ntitle: x\n---\n# Title\n")
+        diags, code = run_validate(manifest_path, [root])
+        assert code == 1
+        assert {d.code for d in diags if d.file == "page.md"} == {"F102"}

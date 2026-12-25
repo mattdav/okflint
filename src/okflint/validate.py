@@ -565,6 +565,30 @@ def _resolve_type(
     return None, None
 
 
+def _effective_type_config(
+    val_type: str,
+    profile: ProfileConfig,
+) -> TypeConfig | None:
+    """Return the configuration a concept of this `type` is checked against.
+
+    A declared type (exact, case-insensitive or alias match) yields its
+    entry, already merged with `profile.defaults`. An undeclared type yields
+    `profile.defaults` when set, else None.
+
+    Args:
+        val_type: Value of the type field in the frontmatter.
+        profile: Profile configuration.
+
+    Returns:
+        The effective TypeConfig, or None if the type is undeclared and the
+        profile has no defaults.
+    """
+    type_key, _ = _resolve_type(val_type, profile)
+    if type_key is not None:
+        return profile.types[type_key]
+    return profile.defaults
+
+
 def _check_date_fields(
     path: str,
     frontmatter: dict[str, Any],
@@ -621,6 +645,10 @@ def check_profile(
 ) -> list[Diagnostic]:
     """Check profile rules on a concept file.
 
+    When the profile declares `defaults`, a concept whose type is not
+    declared is checked against the defaults (F102, F105) instead of
+    raising F101.
+
     Args:
         path: Relative file path.
         frontmatter: Parsed frontmatter (not None).
@@ -634,7 +662,7 @@ def check_profile(
 
     type_key, f106_msg = _resolve_type(val_type, profile)
 
-    if type_key is None:
+    if type_key is None and profile.defaults is None:
         diags.append(
             Diagnostic(
                 code="F101",
@@ -659,7 +687,9 @@ def check_profile(
             )
         )
 
-    type_cfg: TypeConfig = profile.types[type_key]
+    # Declared type (already merged with defaults), or undeclared with defaults
+    type_cfg = profile.types[type_key] if type_key is not None else profile.defaults
+    assert type_cfg is not None  # F101 branch above returned otherwise
 
     # F102 — missing required fields (except "type" already checked)
     for req_field in type_cfg.required:
@@ -1513,10 +1543,11 @@ def validate_file(
         profile_diags = check_profile(rel, fm, manifest.profile)
         diagnostics.extend(profile_diags)
         # Resolve type_cfg for F201 (hygiene unknown fields) and S203
-        # (status_values override)
-        type_key, _ = _resolve_type(str(fm.get("type", "")), manifest.profile)
-        if type_key is not None:
-            resolved_type_cfg = manifest.profile.types[type_key]
+        # (status_values override). Falls back to profile.defaults for an
+        # undeclared type, so fields allowed by the defaults are known.
+        resolved_type_cfg = _effective_type_config(
+            str(fm.get("type", "")), manifest.profile
+        )
 
     # Hygiene
     if manifest.hygiene is not None:
@@ -1546,7 +1577,7 @@ def validate_file(
             )
         )
 
-        # Unknown fields (only if profile AND resolved type)
+        # Unknown fields (only if profile AND resolved type or defaults)
         if manifest.profile is not None and resolved_type_cfg is not None:
             diagnostics.extend(
                 check_hygiene_unknown_fields(

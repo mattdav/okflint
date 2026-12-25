@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from okflint.manifest import ManifestError, RootConfig, _coerce_level, load_manifest
+from okflint.manifest import (
+    ManifestError,
+    RootConfig,
+    TypeConfig,
+    _coerce_level,
+    load_manifest,
+)
 
 # ---------------------------------------------------------------------------
 # _coerce_level
@@ -576,4 +582,154 @@ class TestUntypedMarkdownLevel:
     def test_invalid_value_raises(self, tmp_path: Path) -> None:
         f = self._manifest(tmp_path, "hygiene:\n  untyped_markdown: loud\n")
         with pytest.raises(ManifestError, match="hygiene.untyped_markdown"):
+            load_manifest(f)
+
+
+# ---------------------------------------------------------------------------
+# profile.defaults
+# ---------------------------------------------------------------------------
+
+
+def _write_profile_manifest(tmp_path: Path, profile_yaml: str) -> Path:
+    root = tmp_path / "root"
+    root.mkdir()
+    f = tmp_path / "m.yaml"
+    f.write_text(
+        f"base:\n  roots:\n    - path: '{root.as_posix()}'\n"
+        "  reserved_files:\n    index: index.md\n    log: log.md\n"
+        f"{profile_yaml}",
+        encoding="utf-8",
+    )
+    return f
+
+
+class TestProfileDefaults:
+    def test_parse_profile_without_defaults_leaves_defaults_none(
+        self, profile_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = profile_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        assert m.profile.defaults is None
+        assert m.profile.types["Decision"].required == ["type", "statut", "created"]
+
+    def test_parse_profile_defaults_only_loads(self, tmp_path: Path) -> None:
+        f = _write_profile_manifest(
+            tmp_path,
+            "profile:\n  defaults:\n"
+            "    required: [type, title, status]\n"
+            "    optional: [tags]\n"
+            "    status_values: [draft, stable]\n",
+        )
+        m = load_manifest(f)
+        assert m.profile is not None
+        assert m.profile.types == {}
+        assert m.profile.defaults == TypeConfig(
+            required=["type", "title", "status"],
+            optional=["tags"],
+            controlled_values={"status": ["draft", "stable"]},
+            aliases=[],
+        )
+
+    def test_parse_profile_defaults_with_empty_types_loads(
+        self, tmp_path: Path
+    ) -> None:
+        f = _write_profile_manifest(
+            tmp_path, "profile:\n  defaults:\n    required: [type]\n  types:\n"
+        )
+        m = load_manifest(f)
+        assert m.profile is not None
+        assert m.profile.types == {}
+
+    def test_parse_profile_type_adds_to_defaults(self, tmp_path: Path) -> None:
+        f = _write_profile_manifest(
+            tmp_path,
+            "profile:\n  defaults:\n"
+            "    required: [type, title, status]\n"
+            "    optional: [tags, owner]\n"
+            "    status_values: [draft, stable]\n"
+            "    owner_values: [alice, bob]\n"
+            "  types:\n    Decision:\n"
+            "      aliases: [adr]\n"
+            "      required: [decided_by, owner]\n"
+            "      optional: [supersedes]\n"
+            "      status_values: [proposed, accepted]\n",
+        )
+        m = load_manifest(f)
+        assert m.profile is not None
+        decision = m.profile.types["Decision"]
+        assert decision.required == ["type", "title", "status", "decided_by", "owner"]
+        # `owner` was optional in defaults and is promoted to required.
+        assert decision.optional == ["tags", "supersedes"]
+        # The type's status_values replaces the default; owner_values carries over.
+        assert decision.controlled_values == {
+            "status": ["proposed", "accepted"],
+            "owner": ["alice", "bob"],
+        }
+        assert decision.aliases == ["adr"]
+
+    def test_parse_profile_type_values_for_default_property_loads(
+        self, tmp_path: Path
+    ) -> None:
+        f = _write_profile_manifest(
+            tmp_path,
+            "profile:\n  defaults:\n    required: [type, status]\n"
+            "  types:\n    Note:\n      status_values: [open, closed]\n",
+        )
+        m = load_manifest(f)
+        assert m.profile is not None
+        assert m.profile.types["Note"].controlled_values == {
+            "status": ["open", "closed"]
+        }
+
+    def test_parse_profile_type_relaxing_default_required_raises(
+        self, tmp_path: Path
+    ) -> None:
+        f = _write_profile_manifest(
+            tmp_path,
+            "profile:\n  defaults:\n    required: [type, title]\n"
+            "  types:\n    Note:\n      optional: [title]\n",
+        )
+        with pytest.raises(ManifestError, match="cannot be made optional"):
+            load_manifest(f)
+
+    def test_parse_profile_defaults_not_a_mapping_raises(self, tmp_path: Path) -> None:
+        f = _write_profile_manifest(tmp_path, "profile:\n  defaults: [type]\n")
+        with pytest.raises(ManifestError, match="profile.defaults must be a mapping"):
+            load_manifest(f)
+
+    def test_parse_profile_defaults_required_not_a_list_raises(
+        self, tmp_path: Path
+    ) -> None:
+        f = _write_profile_manifest(
+            tmp_path, "profile:\n  defaults:\n    required: type\n"
+        )
+        with pytest.raises(
+            ManifestError, match="profile.defaults.required must be a list"
+        ):
+            load_manifest(f)
+
+    def test_parse_profile_defaults_values_for_undeclared_property_raises(
+        self, tmp_path: Path
+    ) -> None:
+        f = _write_profile_manifest(
+            tmp_path,
+            "profile:\n  defaults:\n    required: [type]\n    status_values: [draft]\n",
+        )
+        with pytest.raises(ManifestError, match="profile.defaults: _values"):
+            load_manifest(f)
+
+    def test_parse_profile_defaults_aliases_raises(self, tmp_path: Path) -> None:
+        f = _write_profile_manifest(
+            tmp_path,
+            "profile:\n  defaults:\n    required: [type]\n    aliases: [x]\n",
+        )
+        with pytest.raises(ManifestError, match="aliases is not allowed"):
+            load_manifest(f)
+
+    def test_parse_profile_empty_types_without_defaults_still_raises(
+        self, tmp_path: Path
+    ) -> None:
+        f = _write_profile_manifest(tmp_path, "profile:\n  types:\n")
+        with pytest.raises(ManifestError, match="profile.types must be a mapping"):
             load_manifest(f)
