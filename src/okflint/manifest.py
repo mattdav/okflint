@@ -34,7 +34,7 @@ class ProfileConfig:
     `types` is already merged with it: `required` and `optional` are
     combined, and a type's `<field>_values` replaces the default vocabulary
     for that field. A concept whose type is not declared is checked against
-    `defaults` alone instead of raising F101.
+    `defaults` alone, on top of the F101 it raises when `types` is not empty.
     """
 
     types: dict[str, TypeConfig]

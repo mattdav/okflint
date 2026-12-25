@@ -2349,10 +2349,37 @@ _DEFAULTS_HEADER = {
 
 
 class TestProfileDefaults:
-    def test_check_profile_undeclared_type_with_defaults_no_f101(
+    def test_check_profile_undeclared_type_with_defaults_and_types_f101(
         self, defaults_manifest: tuple[Path, Path]
     ) -> None:
         manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        diags = check_profile(
+            "doc.md", {"type": "Decison", **_DEFAULTS_HEADER}, m.profile
+        )
+        assert _codes(diags) == ["F101"]
+
+    def test_check_profile_f101_still_checks_defaults(
+        self, defaults_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_manifest
+        m = load_manifest(manifest_path)
+        assert m.profile is not None
+        fm = {
+            "type": "Decison",
+            **_DEFAULTS_HEADER,
+            "status": "final",
+            "stale_after": "2027-1-1",
+        }
+        del fm["title"]
+        diags = check_profile("doc.md", fm, m.profile)
+        assert _codes(diags) == ["F101", "F102", "F105", "S102"]
+
+    def test_check_profile_undeclared_type_with_defaults_no_f101(
+        self, defaults_only_manifest: tuple[Path, Path]
+    ) -> None:
+        manifest_path, _ = defaults_only_manifest
         m = load_manifest(manifest_path)
         assert m.profile is not None
         diags = check_profile(
@@ -2361,9 +2388,9 @@ class TestProfileDefaults:
         assert diags == []
 
     def test_check_profile_undeclared_type_missing_default_field_f102(
-        self, defaults_manifest: tuple[Path, Path]
+        self, defaults_only_manifest: tuple[Path, Path]
     ) -> None:
-        manifest_path, _ = defaults_manifest
+        manifest_path, _ = defaults_only_manifest
         m = load_manifest(manifest_path)
         assert m.profile is not None
         fm = {"type": "Glossary", **_DEFAULTS_HEADER}
@@ -2373,9 +2400,9 @@ class TestProfileDefaults:
         assert "`title`" in diags[0].message
 
     def test_check_profile_undeclared_type_disallowed_default_value_f105(
-        self, defaults_manifest: tuple[Path, Path]
+        self, defaults_only_manifest: tuple[Path, Path]
     ) -> None:
-        manifest_path, _ = defaults_manifest
+        manifest_path, _ = defaults_only_manifest
         m = load_manifest(manifest_path)
         assert m.profile is not None
         diags = check_profile(
@@ -2386,9 +2413,9 @@ class TestProfileDefaults:
         assert _codes(diags) == ["F105"]
 
     def test_check_profile_undeclared_type_bad_date_field_s102(
-        self, defaults_manifest: tuple[Path, Path]
+        self, defaults_only_manifest: tuple[Path, Path]
     ) -> None:
-        manifest_path, _ = defaults_manifest
+        manifest_path, _ = defaults_only_manifest
         m = load_manifest(manifest_path)
         assert m.profile is not None
         diags = check_profile(
@@ -2468,10 +2495,10 @@ class TestProfileDefaults:
 
     def test_validate_file_undeclared_type_default_fields_not_f201(
         self,
-        defaults_manifest: tuple[Path, Path],
+        defaults_only_manifest: tuple[Path, Path],
         make_md: Callable[[Path, str], Path],
     ) -> None:
-        manifest_path, root = defaults_manifest
+        manifest_path, root = defaults_only_manifest
         m = load_manifest(manifest_path)
         base_index = build_file_index([r.path for r in m.base.roots])
         f = make_md(
@@ -2483,10 +2510,10 @@ class TestProfileDefaults:
 
     def test_validate_file_undeclared_type_unknown_field_f201(
         self,
-        defaults_manifest: tuple[Path, Path],
+        defaults_only_manifest: tuple[Path, Path],
         make_md: Callable[[Path, str], Path],
     ) -> None:
-        manifest_path, root = defaults_manifest
+        manifest_path, root = defaults_only_manifest
         m = load_manifest(manifest_path)
         base_index = build_file_index([r.path for r in m.base.roots])
         f = make_md(
@@ -2515,10 +2542,10 @@ class TestProfileDefaults:
 
     def test_run_validate_undeclared_type_missing_field_exit_1(
         self,
-        defaults_manifest: tuple[Path, Path],
+        defaults_only_manifest: tuple[Path, Path],
         make_md: Callable[[Path, str], Path],
     ) -> None:
-        manifest_path, root = defaults_manifest
+        manifest_path, root = defaults_only_manifest
         make_md(root / "page.md", "---\ntype: Strategy\ntitle: x\n---\n# Title\n")
         diags, code = run_validate(manifest_path, [root])
         assert code == 1

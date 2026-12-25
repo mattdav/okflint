@@ -302,8 +302,11 @@ profile:
   type, but a field the defaults require cannot be made optional (manifest
   error). A type's `<prop>_values` replaces the default vocabulary for that
   property; the other default vocabularies still apply.
-- **Undeclared type**: no `F101`. The concept is checked against the
-  defaults alone (`F102`, `F105`, and `F201` when `unknown_fields` is on).
+- **Undeclared type**: the concept is checked against the defaults alone
+  (`F102`, `F105`, and `F201` when `unknown_fields` is on). `F101` also fires
+  as soon as `types` declares at least one type.
+- **`defaults` without `types`** (missing or empty): any `type` value is
+  accepted, since there is no list to check it against.
 
 Without `defaults`, profile rules behave as before.
 
@@ -312,8 +315,8 @@ Without `defaults`, profile rules behave as before.
 **Severity**: error
 
 A concept's `type` must be one of the types declared in `profile.types`.
-Never fires when the profile declares `defaults`: an undeclared type is then
-checked against the defaults instead (see [Profile defaults](#profile-defaults)).
+The only case where it does not apply is a profile that declares `defaults` and
+no types at all (see [Profile defaults](#profile-defaults)).
 
 **Fix**: use a declared type, or add the type to the manifest if it is legitimate.
 

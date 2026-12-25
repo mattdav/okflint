@@ -645,9 +645,10 @@ def check_profile(
 ) -> list[Diagnostic]:
     """Check profile rules on a concept file.
 
-    When the profile declares `defaults`, a concept whose type is not
-    declared is checked against the defaults (F102, F105) instead of
-    raising F101.
+    An undeclared type raises F101, unless the profile declares `defaults`
+    and no types at all: there is then no type list to check against. Either
+    way, `defaults` applies to every concept, so an undeclared type is still
+    checked against them (F102, F105).
 
     Args:
         path: Relative file path.
@@ -662,7 +663,7 @@ def check_profile(
 
     type_key, f106_msg = _resolve_type(val_type, profile)
 
-    if type_key is None and profile.defaults is None:
+    if type_key is None and (profile.types or profile.defaults is None):
         diags.append(
             Diagnostic(
                 code="F101",
@@ -672,6 +673,10 @@ def check_profile(
                 message=f"`type` value not in declared types: `{val_type}`",
             )
         )
+
+    # Declared type (already merged with defaults), else the defaults alone
+    type_cfg = profile.types[type_key] if type_key is not None else profile.defaults
+    if type_cfg is None:
         # Date fields are profile-wide: S102 does not depend on the type.
         diags.extend(_check_date_fields(path, frontmatter, profile))
         return diags  # no further type checks without a resolved type
@@ -686,10 +691,6 @@ def check_profile(
                 message=f106_msg,
             )
         )
-
-    # Declared type (already merged with defaults), or undeclared with defaults
-    type_cfg = profile.types[type_key] if type_key is not None else profile.defaults
-    assert type_cfg is not None  # F101 branch above returned otherwise
 
     # F102 — missing required fields (except "type" already checked)
     for req_field in type_cfg.required:

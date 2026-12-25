@@ -48,8 +48,9 @@ profile:
   # a type entry below, except aliases. A declared type ADDS to these:
   # required and optional are combined, and a type's <prop>_values replaces
   # the default list for that property. A field required here cannot be made
-  # optional by a type. With defaults set, a concept whose type is not
-  # declared below is accepted (no F101) and checked against these alone.
+  # optional by a type. A concept whose type is not declared below still
+  # raises F101, unless no types are declared at all: any type is then
+  # accepted and checked against these alone.
   # defaults:
   #   required: [type, created]
   #   optional: [updated, tags]

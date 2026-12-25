@@ -58,10 +58,10 @@ Sections
    ``aliases``) and applies to every concept. A declared type adds to it:
    ``required`` and ``optional`` are combined, and a type's
    ``<prop>_values`` replaces the default list for that property. A field
-   the defaults require cannot be made optional by a type. With
-   ``defaults`` set, a concept whose ``type`` is not declared is accepted
-   (no ``F101``) and checked against the defaults alone. A base where every
-   page shares one header can declare ``defaults`` and no ``types`` at all.
+   the defaults require cannot be made optional by a type. A concept whose
+   ``type`` is not declared still raises ``F101``, and is checked against the
+   defaults alone. A base where every page shares one header can declare
+   ``defaults`` and no ``types`` at all: any ``type`` is then accepted.
 
 **hygiene** (optional)
    Control levels for each rule family: ``off`` | ``warn`` | ``error``.

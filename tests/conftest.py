@@ -128,3 +128,15 @@ def defaults_manifest(tmp_path: Path) -> tuple[Path, Path]:
     data["hygiene"] = {"broken_links": "off", "unknown_fields": "warn"}
     manifest_path.write_text(yaml.dump(data, allow_unicode=True), encoding="utf-8")
     return manifest_path, root
+
+
+@pytest.fixture
+def defaults_only_manifest(
+    defaults_manifest: tuple[Path, Path],
+) -> tuple[Path, Path]:
+    """Same as `defaults_manifest`, with no declared types."""
+    manifest_path, root = defaults_manifest
+    data = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+    del data["profile"]["types"]
+    manifest_path.write_text(yaml.dump(data, allow_unicode=True), encoding="utf-8")
+    return manifest_path, root
