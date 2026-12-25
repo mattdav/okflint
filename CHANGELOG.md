@@ -18,6 +18,22 @@ Do not manually edit the generated sections.
 
 ---
 
+## v0.6.0 (2026-12-25)
+
+### Feat
+
+- skip dot-paths on OKF 0.3
+- **validate**: warn on untyped Markdown files on OKF 0.3
+- accept OKF 0.3 manifests
+
+### Fix
+
+- **index**: keep the root index.md frontmatter
+
+### Refactor
+
+- **validate**: compare OKF versions numerically
+
 ## v0.5.1 (2026-10-23)
 
 ### Fix
