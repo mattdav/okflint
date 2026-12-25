@@ -205,7 +205,8 @@ inv release --dry-run     # simulation without modifying anything
 
 1. Verifies you are on `main` with a clean tree
 2. Runs lint + tests (safety before publishing)
-3. Bumps the version via commitizen + updates `CHANGELOG.md`
+3. Bumps the version via commitizen (`pyproject.toml`, `uv.lock`, `__version__`) +
+   updates `CHANGELOG.md`
 4. Creates a release commit + a `vX.Y.Z` tag
 5. Pushes the commit AND the tag to `origin/main`
 6. The tag automatically triggers the `release.yml` workflow which:
